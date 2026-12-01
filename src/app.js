@@ -32,7 +32,9 @@ export function makeLookFor(cfg, demo) {
   const looks = demo ? { ...DEMO_LOOKS, ...cfg.looks } : cfg.looks;
   const c = { ...cfg, looks };
   return (a) => {
-    const look = resolveLook(c, a.projectKey);
+    // Looks saved under the folder an agent was in at the time still apply.
+    const key = c.looks?.[a.projectKey] || !c.looks?.[a.project] ? a.projectKey : a.project;
+    const look = resolveLook(c, key);
     return a.isSub ? subagentLook(look) : look;
   };
 }

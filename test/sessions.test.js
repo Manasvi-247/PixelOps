@@ -88,3 +88,13 @@ test('a subagent that is still thinking stays visible after the done-linger', ()
   const sub = new Tracker(cfg).poll().find((a) => a.id === 'agent-x');
   assert.equal(sub?.state, 'thinking');
 });
+
+test('an agent keeps its project (and look) when it cds elsewhere', () => {
+  const f = path.join(proj, 'sess-cd.jsonl');
+  const line = (cwd, e) => JSON.stringify({ timestamp: now, cwd, ...e }) + '\n';
+  fs.writeFileSync(f, line('/code/shop', { type: 'user', message: { content: 'start' } }));
+  fs.appendFileSync(f, line('/code/shop/api', toolUse('c1', 'Bash', { command: 'cd api && ls' })));
+  const a = new Tracker(cfg).poll().find((x) => x.id === 'sess-cd');
+  assert.equal(a.projectKey, '/code/shop');
+  assert.equal(a.project, '/code/shop/api');
+});

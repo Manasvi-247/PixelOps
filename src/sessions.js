@@ -83,6 +83,25 @@ const base = (p) => (p ? path.basename(p) : '');
 
 // The git repo a folder belongs to (its top-level folder), cached; the folder itself if none.
 const repoCache = new Map();
+// The working folder of a transcript's first entries, read once from the head of the file.
+function startCwd(file) {
+  let fd;
+  try {
+    fd = fs.openSync(file, 'r');
+    const buf = Buffer.alloc(64 * 1024);
+    const n = fs.readSync(fd, buf, 0, buf.length, 0);
+    for (const line of buf.subarray(0, n).toString('utf8').split('\n')) {
+      const m = line.match(/"cwd":"((?:[^"\\]|\\.)*)"/);
+      if (m) return JSON.parse(`"${m[1]}"`);
+    }
+  } catch {
+    // Unreadable or still empty: fall back to the latest cwd.
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
+  }
+  return '';
+}
+
 export function repoRoot(dir) {
   if (!dir || !path.isAbsolute(dir)) return dir || '';
   if (repoCache.has(dir)) return repoCache.get(dir);
@@ -130,6 +149,7 @@ class Session {
     this.lastGrowAt = 0;
     this.title = '';
     this.cwd = '';
+    this.startCwd = startCwd(file);
     this.prompt = '';
     this.failStreak = 0;
     this.files = new Map();
@@ -439,7 +459,9 @@ export class Tracker {
     const name = s.parentId
       ? subagentMeta(s).description || parent.agentDescs.get(String(s.prompt).slice(0, 200)) || 'helper'
       : s.customTitle || s.title || base(s.cwd) || s.projectDir;
-    const projectKey = (parent || s).cwd || (parent || s).projectDir;
+    // The folder the session started in: stable, unlike cwd, which follows every `cd`.
+    const home = parent || s;
+    const projectKey = home.startCwd || home.cwd || home.projectDir;
     const window = cfg.conflictWindowMin * 60000;
     const files = [...s.files].filter(([, t]) => now - t < window).map(([f]) => f);
     const looping = this.isLooping(s);
@@ -455,7 +477,7 @@ export class Tracker {
       name,
       project: (parent || s).cwd || '',
       projectKey,
-      repo: repoRoot((parent || s).cwd) || projectKey,
+      repo: repoRoot(projectKey) || projectKey,
       state,
       detail,
       mood,
