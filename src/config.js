@@ -68,6 +68,8 @@ export const DEFAULTS = {
   mapRoomNames: {},
   saveSize: true,
   pet: 'cat',
+  // Check npm once a day and show a banner when a newer PixelOps is out.
+  updateCheck: true,
   demoThemeCycleSec: 30,
 };
 

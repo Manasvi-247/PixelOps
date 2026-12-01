@@ -16,6 +16,11 @@ import { PET_KINDS } from './config.js';
 import { openEditor, editorKey, editedValues, applyEdits, readRawStrict, sanitize, configFrom, openInBackground, playSound, watchConfig } from './settings.js';
 import { drawSettings } from './settings-view.js';
 import { drawMap } from './map.js';
+import { codeStamp, npmUpdate } from './update.js';
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+
+const pkgVersion = () => JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 
 // Arrow up / down in the room view: the nearest tile in the row above or below.
 export function nextInRoom(items, sel, dir) {
@@ -350,9 +355,23 @@ export async function runApp(opts) {
     else if (k === 'n') { ui.notify = !ui.notify; flash(`Notifications ${ui.notify ? 'on' : 'off'}`); }
     else if (k === 't') { ui.history = !ui.history; flash(`History strip ${ui.history ? 'on' : 'off'}`); }
     else if (k === 'T') { ui.themeTouched = true; cycleTheme(); }
+    else if (k === 'R') restart();
   };
 
-  let pollTimer, drawTimer, watcher;
+  let pollTimer, drawTimer, watcher, updateTimer;
+  // R: start a fresh PixelOps with the same arguments (picks up updated code).
+  const restart = () => {
+    clearInterval(pollTimer);
+    clearInterval(drawTimer);
+    clearInterval(updateTimer);
+    watcher?.close();
+    out.write('\x1b[0m\x1b[?25h\x1b[?1049l');
+    if (process.stdin.isTTY) process.stdin.setRawMode(false);
+    process.stdin.removeAllListeners('data');
+    process.stdin.pause();
+    const child = spawn(process.execPath, process.argv.slice(1), { stdio: 'inherit' });
+    child.on('exit', (code) => process.exit(code ?? 0));
+  };
   const quit = () => {
     clearInterval(pollTimer);
     clearInterval(drawTimer);
@@ -392,6 +411,10 @@ export async function runApp(opts) {
     drawTimer = setInterval(() => { ui.frame++; draw(); }, Math.round(1000 / cfg.fps));
   };
   startTimers();
+  // Update banner: our own code changed on disk, or npm has a newer release.
+  const stamp = codeStamp();
+  updateTimer = setInterval(() => { if (!ui.update && codeStamp() > stamp) ui.update = 'local'; }, 3000);
+  if (cfg.updateCheck !== false && !opts.snapshot) npmUpdate(pkgVersion()).then((v) => { ui.npmLatest = v; }).catch(() => {});
   watcher = watchConfig(({ raw: next, error }) => {
     if (error) return flash(`config.json has an error: ${error}`);
     if (JSON.stringify(next) === JSON.stringify(raw)) return; // our own save

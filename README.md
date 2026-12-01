@@ -208,9 +208,13 @@ Kinds are `cat` (default), `dog` and `bunny`, or `none`. `--pet dog` overrides i
 
 ## Keys
 
-`←→↑↓` select · `enter` jump to its terminal · `d` dress up · `v` room / map / list view · `+` / `-` bigger / smaller (map: zoom) · `c` settings · `T` next room theme · `r` recap · `n` notifications on/off · `t` history strip on/off · `q` quit
+`←→↑↓` select · `enter` jump to its terminal · `d` dress up · `v` room / map / list view · `+` / `-` bigger / smaller (map: zoom) · `c` settings · `T` next room theme · `r` recap · `n` notifications on/off · `t` history strip on/off · `R` restart · `q` quit
 
 In the dress-up screen: `↑↓` choose a slot · `←→` change it · `r` random · `c` copy look code · `p` paste look code · `s` save · `esc` cancel
+
+### Update banner
+
+When PixelOps' own files change while it is running (you pulled or edited the code), the header shows **PixelOps was updated · R to restart**, and `R` restarts it in place with the same options. Once a day it also asks npm for the latest release and, when a newer one is out, shows **PixelOps 0.x.y is out · npm i -g pixelops**. Set `"updateCheck": false` to skip the npm check.
 
 ## Jump to an agent
 
@@ -380,6 +384,7 @@ Settings live in `~/.config/pixelops/config.json` (or `$PIXELOPS_CONFIG_DIR/conf
   "roomNames": { "terminal": "PixelOps HQ" },
   "size": "normal",
   "autoSize": true,
+  "updateCheck": true,
   "mapZoom": 1,
   "mapRoomLabels": true,
   "mapRoomNames": { "lounge": "Chill zone" },

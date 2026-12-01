@@ -142,8 +142,14 @@ export function header(scr, agents, ui) {
   if (c.looping) x += scr.text(x, 0, `↻ ${c.looping} looping`, DARK, LOOP, true) + 2;
   x += scr.text(x, 0, `♥ ${c.done} done`, PINK) + 2;
   x += scr.text(x, 0, `z ${c.asleep} asleep`, GREY) + 2;
-  const right = ui.demo ? 'demo mode' : ui.hooks ? 'hooks on' : 'hooks off · pixelops install-hooks';
-  if (x + right.length + 1 < scr.cols) scr.text(scr.cols - right.length - 1, 0, right, GREY);
+  // An update notice takes the right corner over the hooks hint.
+  const update = ui.update === 'local' ? 'PixelOps was updated · R to restart'
+    : ui.npmLatest ? `PixelOps ${ui.npmLatest} is out · npm i -g pixelops` : '';
+  let right = update || (ui.demo ? 'demo mode' : ui.hooks ? 'hooks on' : 'hooks off · pixelops install-hooks');
+  // On a narrow screen the notice shortens, and it always wins over the counts.
+  if (update && x + right.length + 1 >= scr.cols) right = ui.update === 'local' ? ' updated · R ' : ` ${ui.npmLatest} out `;
+  if (update) scr.text(Math.max(0, scr.cols - right.length - 1), 0, right, DARK, YELLOW, true);
+  else if (x + right.length + 1 < scr.cols) scr.text(scr.cols - right.length - 1, 0, right, GREY);
 }
 
 export const NEXT_VIEW = { room: 'map', map: 'list', list: 'room' };
