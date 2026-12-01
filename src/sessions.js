@@ -250,6 +250,12 @@ class Session {
         }
         if (c.is_error && call && callSig(call.name, call.input) === this.loopSig) this.loopFails++;
         this.failStreak = c.is_error ? this.failStreak + 1 : 0;
+        // A subagent's last act is handing its report back: it is finished, not thinking.
+        if (call?.name === 'SubagentHandback') {
+          this.last = 'done';
+          this.doneAt = ts;
+          continue;
+        }
         this.last = 'thinking';
       }
       if (!sawResult) {
@@ -269,6 +275,18 @@ class Session {
     }
     this.last = 'thinking';
   }
+}
+
+// Claude Code writes agent-<id>.meta.json next to a subagent transcript, with its task description.
+function subagentMeta(s) {
+  if (s.meta === undefined) {
+    try {
+      s.meta = JSON.parse(fs.readFileSync(s.file.replace(/\.jsonl$/, '.meta.json'), 'utf8')) || {};
+    } catch {
+      s.meta = null;
+    }
+  }
+  return s.meta || {};
 }
 
 export class Tracker {
@@ -395,11 +413,12 @@ export class Tracker {
       state = 'idle';
     }
     if (!s.open.size && idle > cfg.sleepAfterMin * 60000) state = 'sleeping';
-    if (s.parentId && !s.open.size && state !== 'thinking' && idle > cfg.subagentLingerSec * 1000) return null;
+    // A subagent whose file stopped changing has finished (or died): let it leave.
+    if (s.parentId && !s.open.size && idle > cfg.subagentLingerSec * 1000) return null;
     if (s.parentId && state === 'sleeping') return null;
 
     const name = s.parentId
-      ? parent.agentDescs.get(String(s.prompt).slice(0, 200)) || 'helper'
+      ? subagentMeta(s).description || parent.agentDescs.get(String(s.prompt).slice(0, 200)) || 'helper'
       : s.customTitle || s.title || base(s.cwd) || s.projectDir;
     const projectKey = (parent || s).cwd || (parent || s).projectDir;
     const window = cfg.conflictWindowMin * 60000;

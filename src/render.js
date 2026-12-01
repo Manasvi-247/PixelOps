@@ -63,7 +63,9 @@ export class Screen {
         }
         if (bold) { bold = false; s += '\x1b[22m'; }
         if (c.t && c.b) {
-          if (c.t === c.b) { setBg(null); setFg(c.t); s += '█'; } else { setFg(c.t); setBg(c.b); s += '▀'; }
+          // A solid cell is a coloured space: the background fills the whole cell, including
+          // any extra line spacing, where a █ glyph would leave a dark seam.
+          if (c.t === c.b) { setBg(c.t); s += ' '; } else { setFg(c.t); setBg(c.b); s += '▀'; }
         } else if (c.t) { setBg(null); setFg(c.t); s += '▀'; }
         else if (c.b) { setBg(null); setFg(c.b); s += '▄'; }
         else { setBg(null); s += ' '; }
