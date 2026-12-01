@@ -22,23 +22,63 @@ const agent = (i, state, extra = {}) => ({
 
 // ---------------------------------------------------------------- plan and paths
 
-test('plans have every room, fill the viewport and grow with desks', () => {
-  for (const [vw, vh, desks] of [[17, 10, 1], [21, 20, 7], [33, 23, 7], [40, 30, 20], [10, 5, 0]]) {
-    const p = M.buildPlan(vw, vh, desks);
-    assert.ok(p.tw >= vw && p.th >= vh, `${vw}x${vh}`);
+const specFor = (agents) => M.officeSpec(agents, DEFAULTS);
+const planFor = (agents, vw = 40, vh = 30) => M.buildPlan(specFor(agents), vw, vh);
+const mixed = () => {
+  const agents = STATES.map((s, i) => agent(i, s));
+  agents.push(agent(20, 'running', { looping: true }));
+  agents.push({ ...agent(21, 'running'), isSub: true, parentKey: 'k4' }, { ...agent(22, 'thinking'), isSub: true, parentKey: 'k4' });
+  return agents;
+};
+
+test('the office is sized to the agents: a desk each plus a spare, and no more', () => {
+  for (const n of [0, 1, 2, 5, 9]) {
+    const agents = Array.from({ length: n }, (_, i) => agent(i, 'typing'));
+    const p = planFor(agents);
+    assert.equal(p.desks.length, Math.max(2, n + 1), `${n} agents`);
     assert.deepEqual(Object.keys(p.rooms).sort(), ['hall', 'lounge', 'meeting', 'work']);
-    assert.ok(p.desks.length >= Math.max(1, desks), 'a desk for everyone');
-    assert.ok(p.meeting.seats.length >= 3 && p.sofas.length >= 1 && p.wait.length >= 2);
     for (const d of p.desks) assert.ok(M.walkable(p, d.seat.x, d.seat.y), 'seats are walkable');
     for (const d of p.doors) for (let y = d.y; y < d.y + d.h; y++) for (let x = d.x; x < d.x + d.w; x++) assert.ok(M.walkable(p, x, y), 'doors are open');
   }
+  const small = planFor([agent(0, 'done'), agent(1, 'sleeping')], 60, 40);
+  assert.ok(small.tw <= 24 && small.th <= 20, `two agents get a small office (${small.tw}x${small.th}), not one stretched to the screen`);
+  const big = planFor(Array.from({ length: 12 }, (_, i) => agent(i, 'typing')), 60, 40);
+  assert.ok(big.tw > small.tw || big.th > small.th, 'more agents, more office');
+});
+
+test('desks are grouped by project, each group under its own sign', () => {
+  const agents = [
+    agent(0, 'typing', { repo: '/code/shop' }), agent(1, 'typing', { repo: '/code/blog' }),
+    agent(2, 'reading', { repo: '/code/shop' }), agent(3, 'idle', { repo: '/code/shop' }),
+  ];
+  const p = planFor(agents);
+  assert.deepEqual(p.signs.map((s) => s.name), ['shop', 'blog']);
+  const shop = p.desks.filter((d) => d.cluster === '/code/shop');
+  assert.equal(shop.length, 3);
+  assert.equal(p.desks.filter((d) => d.cluster === '').length, 1, 'one spare desk');
+  for (const s of p.signs) {
+    for (const d of p.desks.filter((q) => q.cluster === s.key)) assert.ok(d.x >= s.x0 && d.x + 2 <= s.x1, 'the sign spans its desks');
+  }
+  const office = new M.Office();
+  M.planGoals(p, agents, office);
+  for (const a of agents) assert.equal(p.desks[office.desks.get(a.key)].cluster, a.repo, `${a.key} sits with its project`);
+  const texts = M.wallTexts(p, 1);
+  for (const t of texts) for (const u of texts) if (t !== u && t.y === u.y) assert.ok(t.x1 <= u.x0 || u.x1 <= t.x0, 'wall texts do not overlap');
+});
+
+test('room labels on the walls can be renamed or hidden', () => {
+  const p = planFor([agent(0, 'typing')], 40, 30);
+  const labels = (cfg) => M.wallTexts(p, 2, { ...DEFAULTS, ...cfg }).filter((t) => t.kind === 'label').map((t) => t.text);
+  assert.ok(labels({}).includes('Meeting'));
+  assert.ok(labels({ mapRoomNames: { lounge: 'Chill zone' } }).includes('Chill zone'));
+  assert.deepEqual(labels({ mapRoomLabels: false }), []);
 });
 
 test('paths stay on walkable tiles, move one tile at a time and go through doors', () => {
-  const p = M.buildPlan(21, 20, 8);
+  const p = planFor(mixed());
   const spots = [
     ...p.desks.map((d) => d.seat), ...p.desks.flatMap((d) => [...d.pace, ...d.loop]),
-    ...p.meeting.seats, ...p.sofas.flatMap((s) => s.seats), ...p.wait.slice(0, 4), p.spawn, p.petSpot,
+    ...p.meeting.seats, ...p.sofas.flatMap((s) => s.seats), ...p.beds, ...p.wait.slice(0, 4), p.spawn, p.petSpot,
   ];
   for (const a of spots) assert.ok(M.walkable(p, a.x, a.y), `spot ${a.x},${a.y} is walkable`);
   for (const a of spots) {
@@ -59,16 +99,20 @@ test('paths stay on walkable tiles, move one tile at a time and go through doors
   assert.deepEqual(M.findPath(p, p.spawn, p.spawn), []);
   const desk = p.desks[0];
   assert.equal(M.findPath(p, p.spawn, { x: desk.x, y: desk.y }), null, 'desks are not walkable');
+  for (const s of [...p.desks.map((d) => d.seat), ...p.beds, ...p.sofas.flatMap((q) => q.seats)]) {
+    assert.ok(!M.walkable(p, s.x, s.y, true), 'the pet walks around seats and beds');
+  }
+  for (const t of p.petFloor) assert.ok(M.walkable(p, t.x, t.y, true));
+  assert.ok(M.findPath(p, p.petFloor[0], p.petSpot, true), 'the pet reaches the mat');
 });
 
 // ---------------------------------------------------------------- goals
 
-test('every agent gets a walkable spot that fits its state', () => {
-  const p = M.buildPlan(21, 20, 12);
+test('every agent gets its own walkable spot that fits its state', () => {
+  const agents = mixed();
+  agents.push(agent(30, 'done'), agent(31, 'done'), agent(32, 'sleeping'), agent(33, 'approval'));
+  const p = planFor(agents);
   const office = new M.Office();
-  const agents = STATES.map((s, i) => agent(i, s));
-  agents.push(agent(20, 'running', { looping: true }));
-  agents.push({ ...agent(21, 'running'), isSub: true, parentKey: 'k4' }, { ...agent(22, 'thinking'), isSub: true, parentKey: 'k4' });
   const goals = M.planGoals(p, agents, office);
   assert.equal(goals.size, agents.length);
   for (const a of agents) {
@@ -80,10 +124,31 @@ test('every agent gets a walkable spot that fits its state', () => {
   }
   const desks = [...office.desks.values()];
   assert.equal(new Set(desks).size, desks.length, 'one desk each');
-  const shared = agents.filter((a) => !['work'].includes(M.roomAt(p, goals.get(a.key).route[0].x, goals.get(a.key).route[0].y))).map((a) => goals.get(a.key).spot);
-  assert.equal(new Set(shared).size, shared.length, 'nobody shares a seat');
+  const spots = agents.map((a) => goals.get(a.key)).filter((g) => g.route.length === 1).map((g) => `${g.route[0].x},${g.route[0].y}`);
+  assert.equal(new Set(spots).size, spots.length, 'nobody shares a spot');
+  const done = agents.filter((a) => a.state === 'done').map((a) => goals.get(a.key));
+  assert.ok(done.every((g) => g.sofa), 'everyone done gets a sofa seat');
+  const asleep = agents.filter((a) => a.state === 'sleeping').map((a) => goals.get(a.key));
+  assert.ok(asleep.every((g) => g.bed), 'everyone asleep gets a bed');
   assert.equal(goals.get('k3').route.length, 2, 'thinking paces between two spots');
   assert.equal(goals.get('k20').route.length, 4, 'looping walks in a small circle');
+});
+
+test('bubbles stay below the wall and name tags avoid other characters', () => {
+  const b = { x: 20, y: 9, w: 11, h: 12, top: 8 };
+  const at = M.bubbleAt(b);
+  assert.ok(at.y >= b.top, 'no bubble on the wall strip');
+  assert.ok(at.x >= b.x + b.w - 1, 'it moves beside the head instead');
+  const free = M.bubbleAt({ ...b, y: 30 });
+  assert.ok(free.y + free.h <= 30 + 1 && free.y >= 8, 'above the head when there is room');
+  const toScreen = (px, py) => ({ col: px, row: Math.floor((2 + py) / 2) });
+  const inMap = (col, row, w) => row >= 1 && row < 40 && col >= 0 && col + w <= 80;
+  const me = { x: 30, y: 30, w: 11, h: 12 };
+  const above = { x: 26, y: 18, w: 11, h: 12 };
+  const tag = M.tagPlace('helper', me, [above], toScreen, inMap);
+  assert.ok(tag && inMap(tag.col, tag.row, 6));
+  const box = { r0: toScreen(0, above.y).row, r1: toScreen(0, above.y + above.h).row };
+  assert.ok(!(tag.row >= box.r0 && tag.row <= box.r1 && tag.col < above.x + above.w && tag.col + 6 > above.x), 'tag does not cover the neighbour');
 });
 
 test('positions stay on walkable tiles and inside the plan for a long demo run', () => {
@@ -106,10 +171,10 @@ test('positions stay on walkable tiles and inside the plan for a long demo run',
 });
 
 test('agents walk smoothly: at most two pixels a frame, and they arrive', () => {
-  const p = M.buildPlan(21, 20, 4);
+  let agents = [agent(0, 'typing')];
+  const p = planFor([...agents, agent(1, 'done'), agent(2, 'done')]);
   const office = new M.Office();
   office.setPlan(p, 'test');
-  let agents = [agent(0, 'typing')];
   office.update(0, agents);
   const e = office.agents.get('k0');
   const seat = p.desks[0].seat;

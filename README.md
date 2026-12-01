@@ -138,29 +138,39 @@ In the room view, sessions are grouped into rooms by project: sessions in the sa
 
 ### The office map
 
-The map is a top-down floor plan, like a tiny pixel office:
+The map is a top-down floor plan, like a tiny pixel office. It is sized to your agents (a desk for each session plus one spare, a sofa seat for everyone who is done, a bed for everyone asleep) and centred on screen, so a couple of sessions get a cosy little office rather than a big empty one. Each room has a quiet label on its wall:
 
-- a **work room** with a wooden floor, a desk and monitor for each session (more desks appear as sessions arrive), bookshelves, windows, a clock and plants on the walls,
-- a **meeting room** with a table, a whiteboard and chairs,
-- a **lounge** with a carpet, sofas, a coffee table and pictures,
-- an **entrance hall** with a checkered floor, a coat rack, a water cooler and a yellow "needs you" mat in front of the door.
+| Room | What it means |
+| --- | --- |
+| **Work** | typing, reading, running, thinking and idle agents, at their desks. Desks are grouped by project (the same grouping as the room view) and each group has a sign with the project name, like `terminal` or `bounty` |
+| **Meeting** | an agent that is delegating, with its subagents sitting around the table |
+| **Lounge · done & asleep** | finished agents on the sofas, sleeping agents in the beds |
+| **Hall · needs you** | agents with a question or waiting for approval, on the yellow mat by the door. New sessions arrive and finished ones leave through the front door |
+
+The work room has light desks with a monitor and a chair each, bookshelves, windows, a clock and plants; the meeting room a table and a whiteboard; the lounge a carpet, sofas, beds and pictures; the hall a soft checkered floor, a water cooler and the mat. Floors are kept quiet so the characters stand out.
+
+Rename the labels with `mapRoomNames` (by room id: `work`, `meeting`, `lounge`, `hall`; missing ones keep the default) or hide them with `"mapRoomLabels": false`:
+
+```json
+{ "mapRoomNames": { "lounge": "Chill zone", "hall": "Front desk" } }
+```
 
 Walls have door openings between the rooms. Every session is a small top-down character built from its look (hair style and colour, skin, outfit colour, a hint of its accessory) with walk frames in four directions. Characters find their way through the doors with a path search and walk to a spot that matches their state:
 
 | State | Where they go |
 | --- | --- |
-| typing / reading / running | sit at their desk, the monitor glows in the state colour |
+| typing / reading / running | sit at their desk in their project's group, the monitor glows in the state colour |
 | thinking | pace beside their desk with a thought bubble |
 | idle | stand at their desk |
 | delegating | sit at the meeting table; their subagents (smaller characters) sit around it |
 | has a question / needs approval | walk to the mat by the door and wave, with a bouncing `?` or `!` |
 | stuck in a loop | walk in small circles by their desk, hands on their head, stars spinning |
-| done | sit on a lounge sofa with a heart |
-| asleep | nap on a sofa with floating Zz |
+| done | sit on a lounge sofa with a heart (one seat each) |
+| asleep | nap in a lounge bed with floating Zz |
 
 New sessions come in through the front door and finished ones walk out of it. The pet wanders between the rooms, sits by the mat when someone needs you and naps in the lounge when everyone sleeps. Colours follow the theme (`T`).
 
-On terminals at least 90 columns wide a roster on the right lists every agent with its face, name, state and context use; the selected one is highlighted. `←→↑↓` move through the roster, `enter` jumps to the session and `d` dresses it up, like in the other views. The selected character gets a ring under its feet and a name tag, and the line under the map shows what it is doing. When the office is bigger than the screen, the map follows the selected agent.
+On terminals at least 90 columns wide a roster on the right lists every agent with its face, name, state and context use; the selected one is highlighted. `←→↑↓` move through the roster, `enter` jumps to the session and `d` dresses it up, like in the other views. The selected character gets a ring under its feet and a name tag (above its head, or below when that would cover someone), and the line under the map shows what it is doing. When the office is bigger than the screen, the map follows the selected agent.
 
 ### Sizes and zoom
 
@@ -370,6 +380,8 @@ Settings live in `~/.config/pixelops/config.json` (or `$PIXELOPS_CONFIG_DIR/conf
   "roomNames": { "terminal": "PixelOps HQ" },
   "size": "normal",
   "mapZoom": 1,
+  "mapRoomLabels": true,
+  "mapRoomNames": { "lounge": "Chill zone" },
   "saveSize": true,
   "pet": "cat",
   "demoThemeCycleSec": 30,

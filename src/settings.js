@@ -51,6 +51,8 @@ export const SCHEMA = [
   { key: 'themeDecor', label: 'Decorations', group: 'Room', type: 'bool', help: 'Windows, plants, clocks and other decorations in free space.' },
   { key: 'roomsBy', label: 'Rooms', group: 'Room', type: 'enum', options: ['project', 'none'], help: 'project: one framed room per repo or project folder. none: a single grid of desks.' },
   { key: 'roomNames', label: 'Room names', group: 'Room', type: 'file', help: 'Custom room names by folder path or folder name, e.g. {"terminal": "PixelOps HQ"}. Edit in the file.' },
+  { key: 'mapRoomLabels', label: 'Map room labels', group: 'Room', type: 'bool', help: 'Show "Work", "Meeting", "Lounge · done & asleep" and "Hall · needs you" on the office map walls.' },
+  { key: 'mapRoomNames', label: 'Map room names', group: 'Room', type: 'file', help: 'Rename the map room labels by id (work, meeting, lounge, hall), e.g. {"lounge": "Chill zone"}. Edit in the file.' },
   { key: 'pet', label: 'Pet', group: 'Room', type: 'enum', options: [...PET_KINDS, 'none'], help: 'The pet that wanders the rooms and the office map. Also --pet <kind>.' },
   { key: 'demoThemeCycleSec', label: 'Demo theme cycle', group: 'Room', ...int(0, 600, 5), unit: 's', help: 'In --demo, switch themes this often until you press T. 0 turns it off.' },
   { key: 'seasonal', label: 'Seasonal hats', group: 'Wardrobe', type: 'bool', help: 'Characters without a saved look wear seasonal hats (santa hats in December...).' },

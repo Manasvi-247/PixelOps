@@ -267,11 +267,26 @@ export const FURNITURE = {
     cv.span(y + 3, x + 1, x + 5, rim);
     cv.set(x + 3, y + 4, rim);
   },
+  // 7x6 office chair seen from the front: a backrest over a seat.
   chair(cv, x, y, color) {
-    cv.span(y, x + 1, x + 5, shade(color, -0.2));
-    cv.span(y + 1, x, x + 6, color);
-    cv.span(y + 2, x, x + 6, color);
-    cv.span(y + 3, x + 1, x + 5, shade(color, -0.3));
+    cv.span(y, x + 1, x + 5, shade(color, 0.15));
+    for (let yy = 1; yy < 4; yy++) cv.span(y + yy, x + 1, x + 5, color);
+    cv.span(y + 4, x, x + 6, shade(color, -0.15));
+    cv.span(y + 5, x + 1, x + 5, shade(color, -0.3));
+  },
+  // 12x7 bed: frame and pillow behind the sleeper, blanket in front of it.
+  bedBack(cv, x, y, pal) {
+    const frame = shade(pal.table[0], -0.1);
+    for (let yy = 0; yy < 7; yy++) cv.span(y + yy, x, x + 11, frame);
+    for (let yy = 1; yy < 6; yy++) cv.span(y + yy, x + 1, x + 10, '#f4f1ee');
+    cv.span(y + 1, x + 3, x + 8, '#ffffff');
+    cv.span(y + 2, x + 3, x + 8, '#e6e2dc');
+  },
+  bedFront(cv, x, y, pal) {
+    const blanket = shade(pal.sofa[0], 0.25);
+    for (let yy = 4; yy < 6; yy++) cv.span(y + yy, x + 1, x + 10, blanket);
+    cv.span(y + 4, x + 1, x + 10, shade(blanket, 0.2));
+    cv.span(y + 6, x, x + 11, shade(pal.table[0], -0.3));
   },
   // A table w x h px with a lighter top and a darker front.
   table(cv, x, y, w, h, pal) {

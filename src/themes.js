@@ -222,8 +222,8 @@ export const THEMES = {
     decor: ['window', 'plant', 'clock', 'bookshelf'],
     room: { wall: '#e6d3b8', trim: '#a88462', side: '#8c6e52', plate: '#ff8fc0', hall: null },
     map: {
-      wood: ['#d29a62', '#c48c55', '#a8743f'], tile: ['#e4dfd3', '#cfc9bb'], carpet: ['#5b80c9', '#5175bd', '#3f5f9e'],
-      hall: ['#ece6da', '#4a4552'], wall: '#efe4d2', wallCap: '#6e5a48', wallBase: '#b49c80', wallSide: '#8c7764',
+      wood: ['#cfa577', '#c49a6c', '#b88e61'], tile: ['#e6e1d6', '#dad4c7'], carpet: ['#7b95c9', '#7088bc', '#5f78ab'],
+      hall: ['#ebe5d9', '#e0d9cb'], wall: '#efe4d2', wallCap: '#6e5a48', wallBase: '#b49c80', wallSide: '#8c7764',
       desk: ['#ece6dc', '#b8ae9e'], sofa: ['#e0645c', '#b8433d'], table: ['#b07444', '#8a5530'], mat: '#ffd23f', door: '#9a6638', outside: '#2a2530',
     },
   },
@@ -235,9 +235,9 @@ export const THEMES = {
     decor: ['pendant', 'menu', 'pendant', 'coffee', 'cake', 'plant', 'plant'],
     room: { wall: '#a8683e', trim: '#5c3a22', side: '#6e4428', plate: '#ffb86b', hall: '#241812' },
     map: {
-      wood: ['#9a6640', '#8a5a36', '#6e4428'], tile: ['#f0e2c8', '#d9c4a0'], carpet: ['#5a8a5e', '#4f7d53', '#3d6340'],
-      hall: ['#f0e2c8', '#5c3a22'], wall: '#b8704a', wallCap: '#3d2a21', wallBase: '#7a4a2a', wallSide: '#5c3a22',
-      desk: ['#5c3a22', '#3d2614'], sofa: ['#8a5a3a', '#6a3f26'], table: ['#6e4428', '#4a2c18'], mat: '#ffb86b', door: '#5c3a22', outside: '#1c120d',
+      wood: ['#b08460', '#a67b58', '#9a7150'], tile: ['#eadcc2', '#dfcfb2'], carpet: ['#7d9a76', '#738f6c', '#678262'],
+      hall: ['#e8d9bd', '#ddcbab'], wall: '#b8704a', wallCap: '#3d2a21', wallBase: '#7a4a2a', wallSide: '#5c3a22',
+      desk: ['#ead8bc', '#bfa37c'], sofa: ['#c0705a', '#9a5442'], table: ['#6e4428', '#4a2c18'], mat: '#ffb86b', door: '#5c3a22', outside: '#1c120d',
     },
   },
   space: {
@@ -248,9 +248,9 @@ export const THEMES = {
     decor: ['planet', 'rocket', 'moon'],
     room: { wall: '#7d879c', trim: '#4f5668', side: '#5d6578', plate: '#7ad7ff', hall: '#05060f' },
     map: {
-      wood: ['#5a6378', '#4f586c', '#3a4152'], tile: ['#6a7488', '#5d6679'], carpet: ['#5a3f8a', '#4f367c', '#3a2760'],
-      hall: ['#7d879c', '#3a4152'], wall: '#3a4260', wallCap: '#1a1e33', wallBase: '#59628a', wallSide: '#2a3048',
-      desk: ['#b8c2d6', '#7d879c'], sofa: ['#3fb8c4', '#2a8a94'], table: ['#9aa3b2', '#6b7282'], mat: '#7ad7ff', door: '#59628a', outside: '#0d1028',
+      wood: ['#565f73', '#515a6d', '#4b5466'], tile: ['#636c80', '#5d6679'], carpet: ['#584a7e', '#524475', '#4b3e6c'],
+      hall: ['#5f687c', '#586175'], wall: '#3a4260', wallCap: '#1a1e33', wallBase: '#59628a', wallSide: '#2a3048',
+      desk: ['#d6dce8', '#99a3b8'], sofa: ['#3fb8c4', '#2a8a94'], table: ['#9aa3b2', '#6b7282'], mat: '#7ad7ff', door: '#59628a', outside: '#0d1028',
     },
   },
   night: {
@@ -261,9 +261,9 @@ export const THEMES = {
     decor: ['moonWindow', 'floorLamp', 'plant', 'moonWindow', 'plant'],
     room: { wall: '#4a5788', trim: '#2a3260', side: '#38426e', plate: '#9fb4ff', hall: '#0a0e20' },
     map: {
-      wood: ['#6a5266', '#5e485a', '#4a3848'], tile: ['#4a5070', '#3f4562'], carpet: ['#33467e', '#2c3d70', '#223058'],
-      hall: ['#4a5070', '#232842'], wall: '#323c6e', wallCap: '#141a36', wallBase: '#28305a', wallSide: '#1f2650',
-      desk: ['#a88a70', '#7a5e4a'], sofa: ['#9a5a8a', '#7a4070'], table: ['#6a4c3e', '#4a3328'], mat: '#ffe08a', door: '#4a3328', outside: '#0a0e20',
+      wood: ['#5e4c5e', '#584758', '#524252'], tile: ['#474d6a', '#424863'], carpet: ['#38487a', '#344373', '#303e6b'],
+      hall: ['#454b68', '#3f4560'], wall: '#323c6e', wallCap: '#141a36', wallBase: '#28305a', wallSide: '#1f2650',
+      desk: ['#c9b49c', '#957f68'], sofa: ['#9a5a8a', '#7a4070'], table: ['#6a4c3e', '#4a3328'], mat: '#ffe08a', door: '#4a3328', outside: '#0a0e20',
     },
   },
 };
