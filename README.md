@@ -4,7 +4,7 @@ Cute pixel characters for every Claude Code session, right in your terminal. See
 
 ![PixelOps characters in every state](docs/sprites.png)
 
-PixelOps watches the transcripts Claude Code already writes and gives each session its own little character at a desk. They type while editing, read while searching, wave when they need your approval, and fall asleep when idle. Put it in a tmux pane, a terminal split or a spare monitor.
+PixelOps watches the transcripts Claude Code already writes and gives each session its own little character at a desk. They type while editing, read while searching, wave when they need your approval, and fall asleep when idle. Sessions from the same repo share a room, and `v` opens a top-down map of the whole office where the characters walk between their desks, the meeting table, the lounge and the front door. Put it in a tmux pane, a terminal split or a spare monitor.
 
 ```sh
 npx pixelops          # open the room
@@ -108,7 +108,57 @@ pixelops look --export ~/code/api                  # print the code of a project
 
 Locked items in a code can be previewed but not saved until you unlock them. Codes are versioned (`px1-`), so codes made today keep working when new items are added.
 
+## Rooms, the office map and sizes
+
+`v` cycles three views: **room** → **map** → **list**. Start in one with `--view room|map|list` or the `view` setting.
+
+### Rooms
+
+In the room view, sessions are grouped into rooms by project: sessions in the same git repo (or the same folder, outside a repo) share a room, and subagents always sit with their parent. Each room is a framed panel with a wall strip on top, a name plate with the folder name (`terminal`, `bounty`...) and the desks inside. Rooms flow left to right and wrap to fill the screen, the last row of rooms stretches to the bottom so the pet has a floor to walk on, and scrolling keeps the selected agent in view. Decorations and the pet stay inside the rooms and never cover text.
+
+- `"roomsBy": "none"` goes back to a single grid of desks.
+- `"roomNames"` renames rooms, by full path or folder name: `{ "terminal": "PixelOps HQ", "/Users/you/code/api": "API" }`.
+
+### The office map
+
+The map is a top-down floor plan, like a tiny pixel office:
+
+- a **work room** with a wooden floor, a desk and monitor for each session (more desks appear as sessions arrive), bookshelves, windows, a clock and plants on the walls,
+- a **meeting room** with a table, a whiteboard and chairs,
+- a **lounge** with a carpet, sofas, a coffee table and pictures,
+- an **entrance hall** with a checkered floor, a coat rack, a water cooler and a yellow "needs you" mat in front of the door.
+
+Walls have door openings between the rooms. Every session is a small top-down character built from its look (hair style and colour, skin, outfit colour, a hint of its accessory) with walk frames in four directions. Characters find their way through the doors with a path search and walk to a spot that matches their state:
+
+| State | Where they go |
+| --- | --- |
+| typing / reading / running | sit at their desk, the monitor glows in the state colour |
+| thinking | pace beside their desk with a thought bubble |
+| idle | stand at their desk |
+| delegating | sit at the meeting table; their subagents (smaller characters) sit around it |
+| has a question / needs approval | walk to the mat by the door and wave, with a bouncing `?` or `!` |
+| stuck in a loop | walk in small circles by their desk, hands on their head, stars spinning |
+| done | sit on a lounge sofa with a heart |
+| asleep | nap on a sofa with floating Zz |
+
+New sessions come in through the front door and finished ones walk out of it. The pet wanders between the rooms, sits by the mat when someone needs you and naps in the lounge when everyone sleeps. Colours follow the theme (`T`).
+
+On terminals at least 90 columns wide a roster on the right lists every agent with its face, name, state and context use; the selected one is highlighted. `←→↑↓` move through the roster, `enter` jumps to the session and `d` dresses it up, like in the other views. The selected character gets a ring under its feet and a name tag, and the line under the map shows what it is doing. When the office is bigger than the screen, the map follows the selected agent.
+
+### Sizes and zoom
+
+`+` and `-` (or `=`) change the size:
+
+- in the room view, `-` switches to **small** characters: a compact sprite with the same wardrobe and two text rows (name, then state and a short context meter), so about twice as many agents fit. `+` goes back to normal. Setting: `"size": "small" | "normal"`, flag `--size small`.
+- in the map, `+` doubles the pixels (zoomed in, following the selected agent) and `-` shows the whole office again. Setting: `"mapZoom": 1 | 2`.
+
+Both are saved to your config when you change them, unless `"saveSize": false`.
+
 ## Room themes and pets
+
+![The PixelOps pets: puppy, cat and bunny, full size (room and map) on top and petite (status line) below](docs/pets.png)
+
+Full size in the room and map (top), petite in the Claude Code status line (bottom).
 
 Press `T` (shift-t) to cycle the room theme, or start with `--theme <name>`:
 
@@ -121,19 +171,17 @@ Press `T` (shift-t) to cycle the room theme, or start with `--theme <name>`:
 
 Decorations only go where they fit between the desks, so they never cover an agent or its text. Themes with a background fill the whole room and recolour the text so it stays readable. The theme you pick with `T` is saved to your config (turn that off with `"saveTheme": false`), and `"themeDecor": false` hides the decorations.
 
-Pets wander the floor below the desks (or in front of the last row of desks when the room is full). They walk, sit, hop and nap, trot over to sit beside an agent that needs you, and curl up to sleep when every agent is asleep. They never walk over text. Choose them with `pets`:
+One pet lives in the office. In the room view it wanders the floor of the rooms (or in front of the desks when a room is full): it walks, sits, hops and naps, trots over to sit beside an agent that needs you, and curls up to sleep when every agent is asleep. It never walks over text. In the map it walks between the rooms. Choose it with `pet` (also in the `c` settings box):
 
 ```json
-{ "pets": ["cat", "dog"] }
-{ "pets": { "count": 3, "kinds": ["bunny", "cat"] } }
-{ "pets": [] }
+{ "pet": "dog" }
 ```
 
-Kinds are `cat`, `dog` and `bunny`; one cat by default, at most `petsMax` (6). `--pets cat,dog` or `--pets none` overrides it for one run. The demo brings a cat, a dog and a bunny (`demoPets`) and switches themes every `demoThemeCycleSec` (30) seconds until you press `T`.
+Kinds are `cat` (default), `dog` and `bunny`, or `none`. `--pet dog` overrides it for one run. Older configs with a `pets` list keep working: the first kind in the list becomes the pet. The demo switches themes every `demoThemeCycleSec` (30) seconds until you press `T`.
 
 ## Keys
 
-`←→↑↓` select · `enter` jump to its terminal · `d` dress up · `v` room / list view · `c` settings · `T` next room theme · `r` recap · `n` notifications on/off · `t` history strip on/off · `q` quit
+`←→↑↓` select · `enter` jump to its terminal · `d` dress up · `v` room / map / list view · `+` / `-` bigger / smaller (map: zoom) · `c` settings · `T` next room theme · `r` recap · `n` notifications on/off · `t` history strip on/off · `q` quit
 
 In the dress-up screen: `↑↓` choose a slot · `←→` change it · `r` random · `c` copy look code · `p` paste look code · `s` save · `esc` cancel
 
@@ -180,6 +228,32 @@ set -g status-right '#(pixelops --line --tmux) '
 ```
 
 If you run PixelOps through npx, use the full path from `which pixelops` after `npm i -g pixelops`, since npx is too slow for a status bar. In a zsh prompt, use plain output so zsh can measure it: `RPROMPT='$(pixelops --line --plain)'` with `setopt prompt_subst`.
+
+## A pet in Claude Code's status line
+
+PixelOps can put a little pixel pet at the bottom of Claude Code itself, next to a summary of your agents:
+
+![The status line puppy: running sideways, facing you, licking, and running back](docs/statusline-pet.png)
+
+The puppy runs sideways across the track, stops and looks at you, licks twice, then turns and runs back the other way.
+
+```sh
+npm i -g pixelops              # once
+pixelops install-statusline    # shows the change, asks, backs up, writes it
+pixelops uninstall-statusline  # removes it again
+```
+
+`install-statusline` sets `statusLine` in `~/.claude/settings.json` (a backup is saved as `settings.json.pixelops-backup`). If you already have a status line, it shows it and asks before replacing it. Install PixelOps globally first: the status line runs on every refresh, and `npx` would be too slow and its cache can be cleared.
+
+The installer sets `refreshInterval: 1`, so Claude Code reruns the status line every second and the pet keeps moving even when the session is quiet. Without it, Claude Code only refreshes on events (new messages, tool calls), so the pet would only move while Claude works. When an agent needs you it runs to the end of the track and sits facing you, and it naps when every agent is asleep. It shows your `pet` (cat, dog or bunny) as a petite 4-row sprite: it runs sideways across the track, stops to look at you and lick, then turns and runs back.
+
+To set it up by hand instead, add this to `~/.claude/settings.json`:
+
+```json
+"statusLine": { "type": "command", "command": "pixelops statusline", "refreshInterval": 1 }
+```
+
+Options go under `statusline` in the config: `style` (`"pixel"`, the default, four rows tall, or `"emoji"`, one line), `width` (track length in cells), `stride` (columns per step, default 3), `stepMs` (minimum time between steps, default 700) and `showPet` (`false` shows only the summary). The pet itself is the same `pet` setting as the room.
 
 ## Exact states with hooks (optional)
 
@@ -275,9 +349,12 @@ Settings live in `~/.config/pixelops/config.json` (or `$PIXELOPS_CONFIG_DIR/conf
   "theme": "office",
   "saveTheme": true,
   "themeDecor": true,
-  "pets": ["cat"],
-  "petsMax": 6,
-  "demoPets": ["cat", "dog", "bunny"],
+  "roomsBy": "project",
+  "roomNames": { "terminal": "PixelOps HQ" },
+  "size": "normal",
+  "mapZoom": 1,
+  "saveSize": true,
+  "pet": "cat",
   "demoThemeCycleSec": 30,
   "notify": { "needsYou": true, "done": true, "loop": true },
   "sound": { "needsYou": true, "done": false, "loop": true },
@@ -294,7 +371,7 @@ Settings live in `~/.config/pixelops/config.json` (or `$PIXELOPS_CONFIG_DIR/conf
 `contextLimits` maps part of a model id to its window size and wins over the other two limits. `loopExemptTools` are tools that are expected to repeat (polling a background shell). `historyMax` caps how many state changes are kept per agent. `jump.terminals` lists where `enter` may switch tabs (drop one to skip it), `jump.activateFallback` brings other apps to the front, and `jump.timeoutMs` limits each lookup command.
 `contextLimits` maps part of a model id to its window size and wins over the other two limits. `loopExemptTools` are tools that are expected to repeat (polling a background shell). `historyMax` caps how many state changes are kept per agent. `seasonal` and `seasons` are described in [Seasonal hats](#seasonal-hats). `clipboardTimeoutMs` is how long copy and paste wait for the clipboard tool.
 
-Flags override some of these for one run: `--approval <sec>`, `--window <min>`, `--no-notify`, `--dir <path>`, `--list`, `--theme <name>`, `--pets <list>`.
+Flags override some of these for one run: `--approval <sec>`, `--window <min>`, `--no-notify`, `--dir <path>`, `--list`, `--view <room|map|list>`, `--size <normal|small>`, `--theme <name>`, `--pet <kind>`.
 
 ## How it works
 
