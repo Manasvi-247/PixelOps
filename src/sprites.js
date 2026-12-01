@@ -331,6 +331,10 @@ function drawFace(cv, k, a, f, dy) {
   for (const [x, yy] of [[7, 15], [8, 15], [15, 15], [16, 15]]) cv.set(x, yy + dy, C.blush);
   if (st === 'sleeping') {
     cv.set(12, 16 + dy, C.mouth);
+  } else if (a.looping) {
+    // A small wailing "o".
+    cv.set(11, 16 + dy, C.mouth); cv.set(12, 16 + dy, C.mouth);
+    cv.set(11, 17 + dy, C.ink); cv.set(12, 17 + dy, C.ink);
   } else if (st === 'done' || st === 'asking' || st === 'approval') {
     cv.set(11, 16 + dy, C.mouth); cv.set(12, 16 + dy, C.mouth);
     cv.set(11, 17 + dy, C.tongue); cv.set(12, 17 + dy, C.tongue);
@@ -363,6 +367,18 @@ function drawArms(cv, k, a, f, dy) {
   const stretch = st === 'done' && (a.since || 0) < 4000;
   const typing = st === 'typing' || st === 'running';
   const up = (f >> 1) % 2;
+  if (a.looping) {
+    // Both hands clutching the sides of the head: "oh no, I'm so stuck".
+    // Elbows stick out sideways, forearms come back in, hands rest on top of the head.
+    const arm = [[5, 19], [4, 18], [3, 17], [3, 16], [2, 15], [2, 14], [2, 13], [2, 12], [3, 11], [3, 10], [4, 9]];
+    const hand = [[4, 7], [5, 7], [4, 8], [5, 8], [6, 7]];
+    for (const m of [0, 1]) {
+      const mx = (x) => (m ? 23 - x : x);
+      for (const [x, y] of arm) cv.set(mx(x), y + dy, k.sleeve);
+      for (const [x, y] of hand) cv.set(mx(x), y + dy, k.skin);
+    }
+    return;
+  }
   if (wave || stretch) {
     cv.set(4, 18 + dy, k.sleeve); cv.set(4, 19 + dy, k.sleeve); cv.set(5, 19 + dy, k.sleeve);
     const hx = wave && up ? 3 : 4;
@@ -432,6 +448,7 @@ export function drawAgent(cv, look, a) {
   const f = a.frame + (a.seed || 0);
   let dy = 0;
   if (a.state === 'sleeping') dy = 1;
+  else if (a.looping) dy = (f >> 1) % 2;
   else if (a.state === 'idle' || a.state === 'thinking' || a.state === 'done') dy = (f >> 3) % 2;
   drawHair(cv, look, k, dy, 'back');
   if (look.outfit === 'hoodie') {

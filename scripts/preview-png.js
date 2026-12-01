@@ -24,7 +24,7 @@ const looks = [
   { hair: 'bob', hairColor: 'sky', skin: 'tan', eyes: 'green', outfit: 'hoodie', outfitColor: 'red', accessory: 'beanie', buddy: 'cat' },
   { hair: 'long', hairColor: 'white', skin: 'porcelain', eyes: 'violet', outfit: 'tee', outfitColor: 'teal', accessory: 'wizard', buddy: 'none' },
 ];
-const states = [['typing'], ['reading'], ['thinking'], ['approval'], ['asking'], ['done'], ['sleeping'], ['running', 'sweat'], ['running', 'dizzy'], ['delegating']];
+const states = [['typing'], ['reading'], ['thinking'], ['approval'], ['asking'], ['done'], ['sleeping'], ['running', 'sweat'], ['running', 'dizzy'], ['running', 'dizzy', true], ['delegating']];
 const S = Number(process.argv[3] || 6), pad = 4;
 const cols = states.length + 1, W = (TILE_W + pad) * cols * S, H = (TILE_H + pad) * looks.length * S;
 const rgb = Buffer.alloc(W * H * 3);
@@ -32,9 +32,9 @@ const bg = hexToRgb('#f6f1ea');
 for (let i = 0; i < W * H; i++) { rgb[i * 3] = bg[0]; rgb[i * 3 + 1] = bg[1]; rgb[i * 3 + 2] = bg[2]; }
 const put = (cv, ox, oy) => { for (let y = 0; y < cv.h; y++) for (let x = 0; x < cv.w; x++) { const c = cv.get(x, y); if (!c) continue; const [r, g, b] = hexToRgb(c); for (let sy = 0; sy < S; sy++) for (let sx = 0; sx < S; sx++) { const i = ((oy + y) * S + sy) * W + (ox + x) * S + sx; rgb[i * 3] = r; rgb[i * 3 + 1] = g; rgb[i * 3 + 2] = b; } } };
 looks.forEach((look, r) => {
-  states.forEach(([state, mood], c) => {
+  states.forEach(([state, mood, looping], c) => {
     const cv = new Canvas(TILE_W, TILE_H);
-    drawAgent(cv, look, { state, mood, frame: 3, seed: 0, since: 1000 });
+    drawAgent(cv, look, { state, mood, looping, frame: 3, seed: 0, since: 1000 });
     put(cv, c * (TILE_W + pad) + 2, r * (TILE_H + pad) + 2);
   });
   const m = new Canvas(MINI_W, TILE_H);

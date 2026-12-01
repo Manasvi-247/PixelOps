@@ -26,6 +26,7 @@ Each state has its own animation, so you can read the room without reading text.
 | delegating | an Agent / Task subagent is running | arrow bubble, subagent desk beside it | no |
 | **has a question** | AskUserQuestion / ExitPlanMode is waiting | waves, bouncing blue `?` bubble | **yes** |
 | **needs approval** | a tool call made no progress for `approvalWaitSec`, or a permission hook event arrived | waves, bouncing yellow `!` bubble | **yes** |
+| **stuck in a loop** | the same tool call repeated `loopRepeatAfter` (5) times, or the same Bash command failed `loopFailRepeatAfter` (3) times in a row | hands on its head, rocking, dizzy eyes and a wailing mouth, circling stars, orange `↻ looping` label | **yes** (its own alert and sound) |
 | done | the turn ended | happy eyes, stretch, heart bubble | no (separate "done" notification) |
 | idle | the turn was interrupted | sits quietly | no |
 | asleep | no activity for `sleepAfterMin` | head down, eyes closed, floating Zz, laptop off | no |
@@ -35,7 +36,7 @@ Each state has its own animation, so you can read the room without reading text.
 On top of the state, characters can show:
 
 - **Sweating / dizzy:** `moodSweatAfter` (3) failed tool calls in a row make the character sweat, and `moodDizzyAfter` (5) make it dizzy, with stars circling its head.
-- **Looping:** the same tool call with the same input `loopRepeatAfter` (5) times in a row, or the same Bash command failing `loopFailRepeatAfter` (3) times in a row, marks the agent as stuck. It goes dizzy, gets an orange `↻ looping` label, and you get one notification when it starts.
+- **Looping:** the same tool call with the same input `loopRepeatAfter` (5) times in a row, or the same Bash command failing `loopFailRepeatAfter` (3) times in a row, marks the agent as stuck. It puts its hands on its head and rocks, goes dizzy, gets an orange `↻ looping` label, and you get one notification when it starts.
 - **Shared files:** if two sessions edit the same file within `conflictWindowMin` (15) minutes, both get a red `! shared` label and a warning line.
 - **Subagents** sit at small desks beside their parent.
 
