@@ -4,7 +4,7 @@ import { loadConfig, saveRaw } from './config.js';
 import { Tracker, NEEDS_YOU, ACTIVE } from './sessions.js';
 import { Demo, DEMO_LOOKS } from './demo.js';
 import { Screen, drawRoom, drawList, drawDressUp, drawRecap, roomItems, NEXT_VIEW } from './render.js';
-import { SLOTS, resolveLook, subagentLook, defaultLook, isUnlocked, lockedAt, encodeLook, decodeLook, findCode, lockedItems } from './looks.js';
+import { SLOTS, resolveLook, subagentLook, defaultLook, agentLookKey, isUnlocked, lockedAt, encodeLook, decodeLook, findCode, lockedItems } from './looks.js';
 import { copyText, pasteText } from './share.js';
 import { alert } from './notify.js';
 import { hooksInstalled } from './hooks.js';
@@ -32,9 +32,16 @@ export function makeLookFor(cfg, demo) {
   const looks = demo ? { ...DEMO_LOOKS, ...cfg.looks } : cfg.looks;
   const c = { ...cfg, looks };
   return (a) => {
-    // Looks saved under the folder an agent was in at the time still apply.
-    const key = c.looks?.[a.projectKey] || !c.looks?.[a.project] ? a.projectKey : a.project;
-    const look = resolveLook(c, key);
+    // A look saved for this agent wins; then one for its whole project (or the folder it
+    // was in when it was dressed); otherwise a default, varied for a project's 2nd+ agent.
+    // An agent continued in a new transcript file keeps the look saved for the old one.
+    const own = looks?.[agentLookKey(a.isSub ? a.parentId : a.id)] || (a.continues && looks?.[agentLookKey(a.continues)]);
+    let look;
+    if (own) look = { ...defaultLook(a.projectKey), ...own };
+    else {
+      const key = looks?.[a.projectKey] || !looks?.[a.project] ? a.projectKey : a.project;
+      look = resolveLook(c, !looks?.[key] && a.twin ? `${key}#${a.twin}` : key);
+    }
     return a.isSub ? subagentLook(look) : look;
   };
 }
@@ -193,8 +200,10 @@ export async function runApp(opts) {
   const openDress = () => {
     const a = agents[ui.sel];
     if (!a) return flash('No agent selected');
-    const look = lookFor({ ...a, isSub: false });
-    ui.dress = { key: a.projectKey, name: a.name, look, slot: 0, turns: ui.stats?.totals.turns ?? cachedTotalTurns() };
+    const owner = a.isSub ? agents.find((p) => p.key === a.parentKey) || a : a;
+    const look = lookFor({ ...owner, isSub: false });
+    // scope 'agent' dresses only this agent; `a` switches to the whole project.
+    ui.dress = { key: owner.projectKey, id: owner.id, scope: 'agent', name: owner.name, look, slot: 0, turns: ui.stats?.totals.turns ?? cachedTotalTurns() };
     ui.mode = 'dress';
   };
 
@@ -206,13 +215,19 @@ export async function runApp(opts) {
       }
     }
     raw = { ...loadConfig().raw };
-    raw.looks = { ...(raw.looks || {}), [d.key]: d.look };
+    const saved = { ...(raw.looks || {}) };
+    if (d.scope === 'agent') saved[agentLookKey(d.id)] = d.look;
+    else {
+      saved[d.key] = d.look;
+      delete saved[agentLookKey(d.id)];
+    }
+    raw.looks = saved;
     saveRaw(raw);
     ({ cfg } = loadConfig(opts.overrides));
     ui.cfg = cfg;
     lookFor = makeLookFor(cfg, opts.demo);
     ui.mode = 'room';
-    flash(`Saved look for ${d.name}`);
+    flash(d.scope === 'agent' ? `Saved look for ${d.name}` : `Saved look for every agent in ${d.key.split('/').pop()}`);
   };
 
   // Async: flashes "Jumping…" now and the result when the lookup ends.
@@ -310,6 +325,7 @@ export async function runApp(opts) {
       else if (k === '\x1b[D' || k === 'h') cycle(-1);
       else if (k === '\x1b[C' || k === 'l') cycle(1);
       else if (k === 'r') d.look = defaultLook(`${d.key}:${Date.now()}`, true);
+      else if (k === 'a') d.scope = d.scope === 'agent' ? 'project' : 'agent';
       else if (k === 'c') copyCode();
       else if (k === 'p') pasteCode();
       else if (k === 's' || k === '\r') saveDress();

@@ -622,11 +622,12 @@ export function drawDressUp(scr, d, ui) {
   // Two help lines; a flash message (look codes, import errors) wraps over both.
   const w = scr.cols - x - 1;
   const y0 = 3 + SLOTS.length * 2;
-  const help = ui.flash ? wrap2(ui.flash, w) : ['↑↓ choose  ←→ change  r random', 'c copy code  p paste  s save  esc back'];
+  const help = ui.flash ? wrap2(ui.flash, w) : ['↑↓ choose  ←→ change  r random  a who', 'c copy code  p paste  s save  esc back'];
   help.forEach((line, i) => scr.text(x, y0 + i, clip(line, w), ui.flash ? YELLOW : GREY));
   const n = scr.text(x, y0 + 2, 'Look code ', GREY);
   scr.text(x + n, y0 + 2, clip(encodeLook(d.look), w - n), PINK, null, true);
-  scr.text(x, y0 + 3, clip(`Saved for every session in ${d.key.replace(process.env.HOME || '~', '~')}`, w), GREY);
+  const where = d.scope === 'agent' ? `Saves for ${d.name} only · a: whole project` : `Saves for every agent in ${d.key.replace(process.env.HOME || '~', '~')} · a: this agent only`;
+  scr.text(x, y0 + 3, clip(where, w), GREY);
 }
 
 // Splits text into at most two lines of width w, at a space when possible.

@@ -161,6 +161,11 @@ export function lockedItems(look, turns) {
   return SLOTS.filter((s) => !isUnlocked(s.key, look[s.key], turns)).map((s) => ({ slot: s.key, value: look[s.key], need: lockedAt(s.key, look[s.key]) }));
 }
 
+// Config key for a look saved for one agent (its session id) rather than a whole project.
+export function agentLookKey(id) {
+  return `agent:${id}`;
+}
+
 export function subagentLook(parentLook) {
   const colors = Object.keys(HAIR_COLORS);
   const i = colors.indexOf(parentLook.hairColor);

@@ -81,26 +81,33 @@ function stat(p) {
 }
 const base = (p) => (p ? path.basename(p) : '');
 
-// The git repo a folder belongs to (its top-level folder), cached; the folder itself if none.
-const repoCache = new Map();
-// The working folder of a transcript's first entries, read once from the head of the file.
-function startCwd(file) {
+// From a transcript's first entries, read once: the folder the session started in, and
+// the session id those entries carry. A file whose first entries name another session
+// continues that session (Claude Code moved the conversation to a new file).
+function readHead(file) {
+  const out = { cwd: '', sessionId: '' };
   let fd;
   try {
     fd = fs.openSync(file, 'r');
     const buf = Buffer.alloc(64 * 1024);
     const n = fs.readSync(fd, buf, 0, buf.length, 0);
     for (const line of buf.subarray(0, n).toString('utf8').split('\n')) {
-      const m = line.match(/"cwd":"((?:[^"\\]|\\.)*)"/);
-      if (m) return JSON.parse(`"${m[1]}"`);
+      const cwd = !out.cwd && line.match(/"cwd":"((?:[^"\\]|\\.)*)"/);
+      if (cwd) out.cwd = JSON.parse(`"${cwd[1]}"`);
+      const sid = !out.sessionId && line.match(/"sessionId":"([^"]+)"/);
+      if (sid) out.sessionId = sid[1];
+      if (out.cwd && out.sessionId) break;
     }
   } catch {
     // Unreadable or still empty: fall back to the latest cwd.
   } finally {
     if (fd !== undefined) fs.closeSync(fd);
   }
-  return '';
+  return out;
 }
+
+// The git repo a folder belongs to (its top-level folder), cached; the folder itself if none.
+const repoCache = new Map();
 
 export function repoRoot(dir) {
   if (!dir || !path.isAbsolute(dir)) return dir || '';
@@ -149,7 +156,9 @@ class Session {
     this.lastGrowAt = 0;
     this.title = '';
     this.cwd = '';
-    this.startCwd = startCwd(file);
+    const head = readHead(file);
+    this.startCwd = head.cwd;
+    this.continues = head.sessionId && head.sessionId !== id ? head.sessionId : '';
     this.prompt = '';
     this.failStreak = 0;
     this.files = new Map();
@@ -473,6 +482,7 @@ export class Tracker {
       key: s.file,
       id: s.id,
       parentKey: parent ? parent.file : null,
+      continues: (parent || s).continues || '',
       isSub: !!s.parentId,
       name,
       project: (parent || s).cwd || '',
@@ -525,8 +535,11 @@ export class Tracker {
   derive(now = Date.now()) {
     const mains = new Map();
     for (const s of this.sessions.values()) if (!s.parentId) mains.set(s.id, s);
+    // A session that was continued in a newer file is the same conversation: show it once.
+    const continued = new Set([...mains.values()].map((s) => s.continues).filter(Boolean));
     const views = [];
     for (const s of this.sessions.values()) {
+      if (!s.parentId && continued.has(s.id)) continue;
       const parent = s.parentId ? mains.get(s.parentId) : null;
       if (s.parentId && !parent) continue;
       const v = this.stateOf(s, parent, now);
@@ -553,6 +566,17 @@ export function arrange(views) {
   const mains = views.filter((v) => !v.isSub).sort((a, b) => a.order - b.order || (a.key < b.key ? -1 : 1));
   const byParent = new Map();
   for (const v of views) if (v.isSub) (byParent.get(v.parentKey) || byParent.set(v.parentKey, []).get(v.parentKey)).push(v);
+  // twin: 0 for the first agent of a project, 1, 2... for the next ones, so agents that
+  // share a project do not all look alike. Subagents share their parent's id and twin.
+  const seen = new Map();
+  for (const m of mains) {
+    m.twin = seen.get(m.projectKey) || 0;
+    seen.set(m.projectKey, m.twin + 1);
+    for (const sub of byParent.get(m.key) || []) {
+      sub.parentId = m.id;
+      sub.twin = m.twin;
+    }
+  }
   // Files edited by a session or its subagents count for the session.
   const owners = new Map();
   for (const m of mains) {

@@ -98,3 +98,28 @@ test('an agent keeps its project (and look) when it cds elsewhere', () => {
   assert.equal(a.projectKey, '/code/shop');
   assert.equal(a.project, '/code/shop/api');
 });
+
+test('agents that share a project get different default looks, and their own saved look wins', async () => {
+  const { makeLookFor } = await import('../src/app.js');
+  const twinA = { id: 'a1', projectKey: '/code/shop', project: '/code/shop', twin: 0, isSub: false };
+  const twinB = { id: 'b2', projectKey: '/code/shop', project: '/code/shop', twin: 1, isSub: false };
+  const plain = makeLookFor({ ...cfg, seasonal: false, looks: {} });
+  assert.notDeepEqual(plain(twinA), plain(twinB));
+  const mine = { hair: 'afro', hairColor: 'pink', skin: 'tan', eyes: 'blue', outfit: 'suit', outfitColor: 'mint', accessory: 'bow', buddy: 'cat' };
+  const saved = makeLookFor({ ...cfg, seasonal: false, looks: { 'agent:b2': mine } });
+  assert.equal(saved(twinB).outfit, 'suit');
+  assert.notEqual(saved(twinA).hair === 'afro' && saved(twinA).outfit === 'suit', true);
+  const sub = { id: 'agent-x', parentId: 'b2', projectKey: '/code/shop', project: '/code/shop', twin: 1, isSub: true };
+  assert.equal(saved(sub).outfit, 'suit');
+});
+
+test('a conversation continued in a new transcript file shows once', () => {
+  const oldF = path.join(proj, 'old-sess.jsonl');
+  const newF = path.join(proj, 'new-sess.jsonl');
+  fs.writeFileSync(oldF, JSON.stringify({ timestamp: now, cwd: '/code/api', sessionId: 'old-sess', type: 'user', message: { content: 'hi' } }) + '\n');
+  fs.writeFileSync(newF, JSON.stringify({ timestamp: now, cwd: '/code/api', sessionId: 'old-sess', type: 'user', message: { content: 'go on' } }) + '\n');
+  const ids = new Tracker(cfg).poll().map((a) => a.id);
+  assert.ok(ids.includes('new-sess'));
+  assert.ok(!ids.includes('old-sess'));
+  fs.rmSync(oldF); fs.rmSync(newF);
+});
