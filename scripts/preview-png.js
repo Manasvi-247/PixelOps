@@ -23,6 +23,15 @@ const looks = [
   { hair: 'bob', hairColor: 'mint', skin: 'light', eyes: 'blue', outfit: 'spacesuit', outfitColor: 'purple', accessory: 'crown', buddy: 'ghost' },
   { hair: 'bob', hairColor: 'sky', skin: 'tan', eyes: 'green', outfit: 'hoodie', outfitColor: 'red', accessory: 'beanie', buddy: 'cat' },
   { hair: 'long', hairColor: 'white', skin: 'porcelain', eyes: 'violet', outfit: 'tee', outfitColor: 'teal', accessory: 'wizard', buddy: 'none' },
+  // Seasonal wardrobe and newer items.
+  { hair: 'bob', hairColor: 'brown', skin: 'light', eyes: 'green', outfit: 'santa', outfitColor: 'red', accessory: 'santahat', buddy: 'bunny' },
+  { hair: 'buzz', hairColor: 'brown', skin: 'brown', eyes: 'brown', outfit: 'sweater', outfitColor: 'red', accessory: 'antlers', buddy: 'mug' },
+  { hair: 'long', hairColor: 'black', skin: 'porcelain', eyes: 'violet', outfit: 'pumpkin', outfitColor: 'orange', accessory: 'witchhat', buddy: 'cactus' },
+  { hair: 'ponytail', hairColor: 'ginger', skin: 'tan', eyes: 'blue', outfit: 'raincoat', outfitColor: 'yellow', accessory: 'none', buddy: 'frog' },
+  { hair: 'curly', hairColor: 'blonde', skin: 'light', eyes: 'blue', outfit: 'overalls', outfitColor: 'mint', accessory: 'bunnyears', buddy: 'bunny' },
+  { hair: 'bun', hairColor: 'lavender', skin: 'deep', eyes: 'green', outfit: 'tee', outfitColor: 'pink', accessory: 'partyhat', buddy: 'duck' },
+  { hair: 'afro', hairColor: 'sky', skin: 'light', eyes: 'brown', outfit: 'suit', outfitColor: 'grey', accessory: 'sunglasses', buddy: 'cactus' },
+  { hair: 'curly', hairColor: 'white', skin: 'tan', eyes: 'violet', outfit: 'hoodie', outfitColor: 'sky', accessory: 'halo', buddy: 'frog' },
 ];
 const states = [['typing'], ['reading'], ['thinking'], ['approval'], ['asking'], ['done'], ['sleeping'], ['running', 'sweat'], ['running', 'dizzy'], ['running', 'dizzy', true], ['delegating']];
 const S = Number(process.argv[3] || 6), pad = 4;

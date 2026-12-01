@@ -14,6 +14,8 @@ const LABELS = {
   'accessory:wizard': 'Wizard hat',
   'outfit:spacesuit': 'Space suit',
   'buddy:ghost': 'Ghost buddy',
+  'buddy:frog': 'Frog buddy',
+  'accessory:halo': 'Halo',
 };
 
 export function dayKey(ms) {

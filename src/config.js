@@ -19,7 +19,7 @@ export const DEFAULTS = {
   approvalExemptTools: ['Bash', 'BashOutput', 'Agent', 'Task'],
   sleepAfterMin: 10,
   leaveAfterMin: 60,
-  subagentLingerSec: 90,
+  subagentLingerSec: 10,
   conflictWindowMin: 15,
   moodSweatAfter: 3,
   moodDizzyAfter: 5,
@@ -42,6 +42,24 @@ export const DEFAULTS = {
   sound: { needsYou: true, done: false, loop: true },
   soundNames: { needsYou: 'Ping', done: 'Glass', loop: 'Basso' },
   looks: {},
+  jump: { enabled: true, terminals: ['tmux', 'iterm', 'terminal'], activateFallback: true, timeoutMs: 3000 },
+  // Seasonal accessories for characters without a saved look. Dates are 'MM-DD',
+  // inclusive; the first matching season wins and a range may wrap the new year.
+  seasonal: true,
+  seasons: [
+    { from: '12-31', to: '01-01', accessories: ['partyhat'] },
+    { from: '12-01', to: '12-30', accessories: ['santahat', 'antlers'] },
+    { from: '10-24', to: '10-31', accessories: ['witchhat'] },
+    { from: '03-20', to: '04-20', accessories: ['bunnyears'] },
+  ],
+  clipboardTimeoutMs: 1000,
+  theme: 'office',
+  saveTheme: true,
+  themeDecor: true,
+  pets: ['cat'],
+  petsMax: 6,
+  demoPets: ['cat', 'dog', 'bunny'],
+  demoThemeCycleSec: 30,
 };
 
 const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);

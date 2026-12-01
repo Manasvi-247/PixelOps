@@ -139,6 +139,63 @@ const HAIR = {
       '..H............H..',
     ],
   },
+  ponytail: {
+    x0: 3, y0: 3,
+    front: [
+      '.....HHHHHHHH.....',
+      '...HHHHHHHHHHHH...',
+      '..HHHHHHHHHHHHHH..',
+      '.HHHHHHHHHHHHHHHH.',
+      '.HHHHHHHHHHHHHHHH.',
+      '.HHHHHHHHHHHHHHHH.',
+      '.HHHHHHHHHHHHHHHH.',
+      '.HHHH.HHHHHHHHHHH.',
+      '.HH...........HHH.',
+      '.HH............HH.',
+      '..H............H..',
+    ],
+    extra: [{ x0: 0, y0: 4, rows: ['.RR.', 'HHRR', 'HHH.', 'HHH.', 'HHH.', 'HHH.', '.HH.', '.HH.', '..H.'] }],
+  },
+  afro: {
+    x0: 1, y0: 0,
+    front: [
+      '.......HHHHHHHH.......',
+      '....HHHHHHHHHHHHHH....',
+      '..HHHHHHHBHHHHHHHHHH..',
+      '.HHHBHHHHHHHHHHHBHHHH.',
+      'HHHHHHHHHHHHHHHHHHHHHH',
+      'HHHHHHHHHHHBHHHHHHHHHH',
+      'HHBHHHHHHHHHHHHHHHHBHH',
+      'HHHHHHHBHHHHHHHHHHHHHH',
+      'HHHHHHHHHHHHHHHHHHHHHH',
+      'HHHHHH.HHHHHHHH.HHHHHH',
+      'HHHH..............HHHH',
+      'HHBH..............HBHH',
+      '.HHH..............HHH.',
+      '.HHH..............HHH.',
+      '..HH..............HH..',
+    ],
+  },
+  curly: {
+    x0: 2, y0: 2,
+    front: [
+      '.....HHH..HHH.......',
+      '...HHHHHHHHHHHHHH...',
+      '..HHHHHHHHHHHHHHHH..',
+      '.HHHHHHHHHHHHHHHHHH.',
+      'HHHHHHHHHHHHHHHHHHHH',
+      'HHHHHHHHHHHHHHHHHHHH',
+      '.HHHHHHHHHHHHHHHHHH.',
+      'HHHHHHHHHHHHHHHHHHHH',
+      'HHHHH.HHH..HHH.HHHHH',
+      '.HH..............HH.',
+      'HHH..............HHH',
+      'HHH..............HHH',
+      '.HH..............HH.',
+      'HHH..............HHH',
+      '.H................H.',
+    ],
+  },
 };
 
 const ACCESSORY = {
@@ -198,6 +255,68 @@ const ACCESSORY = {
     '..PPPPPPPPPPPP..',
     'pppppppppppppppp',
   ], 4, 0 + dy, { P: '#7b5cd6', p: '#5a3fb0', s: C.gold }),
+  santahat: (cv, k, dy) => cv.stamp([
+    '.....RRRRRRRR.......',
+    '...RRRRRRRRRRRRR.ww.',
+    '..RRRRRRRRRRRRRRRwww',
+    '.rRRRRRRRRRRRRRR.ww.',
+    '.rRRRRRRRRRRRRRR....',
+    '.rrRRRRRRRRRRRRR....',
+    'wwwwwwwwwwwwwwwwww..',
+    'wwwwwwwwwwwwwwwwww..',
+  ], 3, 0 + dy, { R: '#e8484f', r: '#c23040', w: C.white }),
+  antlers: (cv, k, dy) => {
+    cv.stamp([
+      'a.a..............a.a',
+      'AAA.a..........a.AAA',
+      '.AAAA..........AAAA.',
+      '..AAA..........AAA..',
+      '...AA..........AA...',
+    ], 2, 0 + dy, { A: '#9a6638', a: '#c99a66' });
+    cv.span(14 + dy, 11, 12, '#ff4a5a');
+  },
+  witchhat: (cv, k, dy) => cv.stamp([
+    '...........KKK......',
+    '..........KKK.......',
+    '.........KKKK.......',
+    '........KKKKKK......',
+    '.......KKKKKKKK.....',
+    '......KKKKKKKKKK....',
+    '......ooooGGoooo....',
+    'kkkkkkkkkkkkkkkkkkkk',
+  ], 1, 0 + dy, { K: '#5a4180', k: '#45306a', o: '#ff9a4d', G: C.gold }),
+  bunnyears: (cv, k, dy) => cv.stamp([
+    '.WW......WW.',
+    'WpW......WpW',
+    'WpW......WpW',
+    'WpW......WpW',
+    '.WW......WW.',
+  ], 6, 0 + dy, { W: '#f8f4f0', p: '#ffb3c6' }),
+  partyhat: (cv, k, dy) => cv.stamp([
+    '...ooo...',
+    '...ooo...',
+    '...kPk...',
+    '..kPPyk..',
+    '..kyPPk..',
+    '.kPPyPPk.',
+    '.kyPPPyk.',
+  ], 7, 0 + dy, { P: '#ff6fae', y: C.gold, o: '#7cc8ff', k: C.outline }),
+  sunglasses: (cv, k, dy) => {
+    const g = '#26202e';
+    for (const x0 of [7, 13]) {
+      cv.span(11 + dy, x0, x0 + 3, g);
+      cv.span(12 + dy, x0, x0 + 3, g);
+      cv.span(13 + dy, x0, x0 + 3, g);
+      cv.span(14 + dy, x0 + 1, x0 + 2, g);
+      cv.set(x0 + 1, 12 + dy, '#8fa0c8');
+    }
+    cv.span(11 + dy, 11, 12, g);
+  },
+  halo: (cv, k, dy) => cv.stamp([
+    '.GGGGGG.',
+    'G......G',
+    '.GGGGGG.',
+  ], 8, 0 + dy, { G: '#ffe066' }),
 };
 
 const CAT_COLORS = ['#f0a050', '#a0a4ac', '#3a3440', '#f4efe6'];
@@ -228,6 +347,23 @@ const BUDDY = {
   ghost: (cv, a, f) => {
     const bob = (f >> 2) % 2;
     cv.stamp(['.www.', 'wwwww', 'wewew', 'wwwww', 'w.w.w'], 19, 15 + bob, { w: '#eef0ff', e: C.ink });
+  },
+  bunny: (cv, a, f) => {
+    const flop = (f % 30) < 3;
+    const shut = a.state === 'sleeping' || (f % 47) < 2;
+    cv.stamp([flop ? '.W.WW' : '.W.W.', '.W.W.', 'WWWWW', shut ? 'WWWWW' : 'WeWeW', 'WWpWW', 'WWWWW'], 19, 16,
+      { W: '#f6f2ec', e: C.ink, p: '#ff9cb0' });
+  },
+  frog: (cv, a, f) => {
+    const hop = (f % 28) < 2 ? -1 : 0;
+    const shut = a.state === 'sleeping' || (f % 41) < 2;
+    const eyes = shut ? ['GG.GG', 'kk.kk'] : ['WW.WW', 'Wk.kW'];
+    cv.stamp([...eyes, 'GGGGG', 'GmmmG', 'GGGGG', 'g.g.g'], 19, 17 + hop,
+      { G: '#6cc94f', g: '#4a9e3a', W: C.white, k: C.ink, m: '#3f8a33' });
+  },
+  cactus: (cv, a, f) => {
+    cv.stamp(['..p..', '.GGG.', 'G.GdG', 'GGGGG', '.GdG.'], 19, 15, { G: '#4fae5c', d: '#a6e3a0', p: (f >> 4) % 2 ? '#ff7ab0' : '#ff9cc8' });
+    cv.stamp(['PPPPP', '.PPP.', '.PPP.'], 19, 20, { P: '#d9774a' });
   },
 };
 
@@ -262,9 +398,16 @@ function palette(look) {
   };
 }
 
+// Seasonal outfits have their own colours and ignore the outfit colour.
+const OUTFIT_BASE = { santa: '#e8484f', pumpkin: '#ff8c2e', raincoat: '#ffcc33' };
+
+export function outfitBase(look, o) {
+  return OUTFIT_BASE[look.outfit] || { overalls: C.shirt, suit: shade(o, -0.35), spacesuit: '#eef2f7' }[look.outfit] || o;
+}
+
 function drawOutfit(cv, look, k, dy) {
   const o = k.outfit;
-  const base = { overalls: C.shirt, suit: shade(o, -0.35), spacesuit: '#eef2f7' }[look.outfit] || o;
+  const base = outfitBase(look, o);
   k.sleeve = base;
   for (const [y, x1, x2] of TORSO) cv.span(y + dy, x1, x2, base);
   const at = (pts, c) => pts.forEach(([x, y]) => cv.set(x, y + dy, c));
@@ -294,6 +437,24 @@ function drawOutfit(cv, look, k, dy) {
       at([[6, 21], [7, 21]], o);
       at([[16, 21]], '#5cdc7a');
       at([[17, 21]], C.red);
+      break;
+    case 'santa':
+      cv.span(18 + dy, 8, 15, C.white);
+      at([[11, 19], [12, 19], [11, 20], [12, 20]], C.white);
+      cv.span(21 + dy, 5, 18, C.ink);
+      cv.span(22 + dy, 5, 18, C.white);
+      at([[11, 21], [12, 21]], C.gold);
+      break;
+    case 'pumpkin':
+      for (const x of [6, 9, 14, 17]) for (let y = 19; y <= 22; y++) cv.set(x, y + dy, '#d9621a');
+      at([[8, 18], [9, 18], [10, 18], [13, 18], [14, 18], [15, 18]], '#4caf50');
+      at([[14, 19], [15, 19], [16, 19]], '#3d9e5c');
+      break;
+    case 'raincoat':
+      at([[11, 19], [11, 20], [11, 21], [11, 22]], '#d9a514');
+      at([[9, 19], [14, 19], [12, 20], [12, 22]], '#7a5a10');
+      cv.span(21 + dy, 5, 7, '#d9a514');
+      cv.span(21 + dy, 16, 18, '#d9a514');
       break;
   }
 }
@@ -409,10 +570,21 @@ function drawProp(cv, a, f) {
   cv.stamp(['.oooooo.', 'oLLggLLo', 'oLLLLLLo'], 8, 20, { o: C.laptopRim, L: C.laptop, g: glow });
 }
 
-function drawDesk(cv, w) {
-  cv.span(23, 0, w - 1, C.deskTop);
-  cv.span(24, 0, w - 1, C.deskFront);
-  cv.span(25, 0, w - 1, C.deskDark);
+// d: optional theme desk { top, front, dark, lights, lamp } (see themes.js).
+function drawDesk(cv, w, d = {}, f = 0) {
+  cv.span(23, 0, w - 1, d.top || C.deskTop);
+  cv.span(24, 0, w - 1, d.front || C.deskFront);
+  cv.span(25, 0, w - 1, d.dark || C.deskDark);
+  (d.lights || []).forEach((c, i) => { if ((f + i * 3) % 9 < 6) cv.set(w - 3 - i * 2, 24, c); });
+  if (d.lamp && w >= TILE_W) drawLamp(cv, d, f);
+}
+
+// A little desk lamp on the left of the desk, with a warm pool of light.
+function drawLamp(cv, d, f) {
+  const glow = (f % 23) < 1 ? shade(d.lamp, -0.15) : d.lamp;
+  cv.stamp(['.SSS.', 'SSSSS', '.ggg.', '..p..', '..p..', '..p..', '.ppp.'], 0, 16,
+    { S: d.lampShade || '#5a6aa8', g: glow, p: '#3a3f55' });
+  cv.span(23, 0, 6, shade(d.top || C.deskTop, 0.35));
 }
 
 function drawEffects(cv, a, f, dy) {
@@ -451,8 +623,8 @@ export function drawAgent(cv, look, a) {
   else if (a.looping) dy = (f >> 1) % 2;
   else if (a.state === 'idle' || a.state === 'thinking' || a.state === 'done') dy = (f >> 3) % 2;
   drawHair(cv, look, k, dy, 'back');
-  if (look.outfit === 'hoodie') {
-    const hood = shade(k.outfit, -0.2);
+  if (look.outfit === 'hoodie' || look.outfit === 'raincoat') {
+    const hood = shade(outfitBase(look, k.outfit), -0.2);
     cv.span(17 + dy, 6, 8, hood); cv.span(17 + dy, 15, 17, hood);
     cv.span(18 + dy, 6, 7, hood); cv.span(18 + dy, 16, 17, hood);
   }
@@ -463,7 +635,7 @@ export function drawAgent(cv, look, a) {
   ACCESSORY[look.accessory]?.(cv, k, dy);
   drawArms(cv, k, a, f, dy);
   drawProp(cv, a, f);
-  drawDesk(cv, TILE_W);
+  drawDesk(cv, TILE_W, a.desk, f);
   BUDDY[look.buddy]?.(cv, a, f);
   drawEffects(cv, a, f, dy);
   cv.outline(C.outline);
@@ -484,7 +656,7 @@ export function drawMini(cv, look, a) {
   for (let y = 19; y <= 22; y++) cv.span(y + dy, 2, 9, k.outfit);
   const glow = a.state === 'sleeping' ? '#3a3f4a' : STATE_COLORS[a.state] || C.grey;
   cv.stamp(['.oooo.', 'oLggLo', 'oLLLLo'], 3, 20, { o: C.laptopRim, L: C.laptop, g: glow });
-  drawDesk(cv, MINI_W);
+  drawDesk(cv, MINI_W, a.desk, f);
   const bounce = (f >> 1) % 2;
   if (a.state === 'approval') bubble(cv, 4, 2 + bounce, C.gold, '!', C.ink);
   else if (a.state === 'asking') bubble(cv, 4, 2 + bounce, '#6fb3ff', '?', C.white);

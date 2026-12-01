@@ -3,9 +3,11 @@
 
 import { Canvas, drawAgent, drawMini, drawFaceIcon, TILE_W, TILE_H, MINI_W } from './sprites.js';
 import { hexToRgb, STATE_COLORS, STATE_LABELS } from './palette.js';
-import { SLOTS, lockedAt } from './looks.js';
+import { SLOTS, lockedAt, encodeLook } from './looks.js';
 import { counts, historyBuckets } from './sessions.js';
 import { DEFAULTS } from './config.js';
+import { getTheme, paintBackground, placeDecor, drawDecor, finishText } from './themes.js';
+import { petLanes, petWorld, drawPets } from './pets.js';
 
 const RESET = '\x1b[0m';
 
@@ -134,7 +136,7 @@ function drawStrip(scr, x, y, a, n, cfg, now) {
 
 function header(scr, agents, ui) {
   const c = counts(agents);
-  let x = scr.text(0, 0, ' PixelOps ', DARK, PINK, true) + 1;
+  let x = scr.text(0, 0, ' PixelOps ', DARK, getTheme(ui.theme).accent, true) + 1;
   x += scr.text(x, 0, `● ${c.working} working`, STATE_COLORS.typing) + 2;
   x += scr.text(x, 0, `! ${c.needs} need${c.needs === 1 ? 's' : ''} you`, c.needs ? DARK : GREY, c.needs ? YELLOW : null, !!c.needs) + 2;
   if (c.looping) x += scr.text(x, 0, `↻ ${c.looping} looping`, DARK, LOOP, true) + 2;
@@ -148,7 +150,7 @@ function footer(scr, ui, agents) {
   const conflicts = [];
   for (const a of agents) for (const k of a.conflicts || []) if (a.name < k.with) conflicts.push(`${a.name} and ${k.with} are both editing ${k.file.split('/').pop()}`);
   if (conflicts.length) scr.text(1, scr.rows - 2, clip(`! ${[...new Set(conflicts)].join('  ·  ')}`, scr.cols - 2), RED, null, true);
-  const keys = `←→↑↓ select   d dress up   v ${ui.view === 'room' ? 'list' : 'room'}   r recap   n notify ${ui.notify ? 'on' : 'off'}   t history ${ui.history ? 'on' : 'off'}   q quit`;
+  const keys = `←→↑↓ select   enter jump   d dress up   v ${ui.view === 'room' ? 'list' : 'room'}   c settings   T theme   r recap   n notify ${ui.notify ? 'on' : 'off'}   q quit`;
   scr.text(1, scr.rows - 1, clip(ui.flash || keys, scr.cols - 2), ui.flash ? YELLOW : GREY);
 }
 
@@ -175,7 +177,7 @@ function drawTile(scr, it, top, ui, lookFor) {
   const { a, x, w } = it;
   const cfg = ui.cfg || DEFAULTS;
   const cv = new Canvas(w, TILE_H);
-  const anim = { ...a, frame: ui.frame };
+  const anim = { ...a, frame: ui.frame, desk: getTheme(ui.theme).desk };
   if (a.isSub) drawMini(cv, lookFor(a), anim); else drawAgent(cv, lookFor(a), anim);
   scr.blit(cv, x, top);
   const ty = top + TILE_H / 2;
@@ -209,7 +211,7 @@ function drawTile(scr, it, top, ui, lookFor) {
 
 export function drawRoom(scr, agents, ui, lookFor) {
   header(scr, agents, ui);
-  if (!agents.length) return emptyRoom(scr, ui);
+  if (!agents.length) { emptyRoom(scr, ui); return decorateRoom(scr, agents, ui, []); }
   const rows = layoutRoom(agents, scr.cols);
   const avail = scr.rows - 4;
   const fit = Math.max(1, Math.floor(avail / BLOCK_H));
@@ -230,11 +232,28 @@ export function drawRoom(scr, agents, ui, lookFor) {
   const hidden = rows.length - fit - ui.scroll;
   if (hidden > 0) scr.text(scr.cols - 14, scr.rows - 2, `↓ ${hidden} more row${hidden > 1 ? 's' : ''}`, GREY);
   footer(scr, ui, agents);
+  decorateRoom(scr, agents, ui, rows.slice(ui.scroll, ui.scroll + fit));
+}
+
+// Theme and pets, drawn last: decorations go in free space, the background only
+// fills empty pixels, and pets skip text. `visible` are the tile rows on screen.
+function decorateRoom(scr, agents, ui, visible) {
+  const theme = getTheme(ui.theme);
+  const blocks = visible.map((items, r) => ({ top: 2 + r * BLOCK_H, items }));
+  if (!agents.length) blocks.push({ top: Math.max(2, Math.floor((scr.rows - 18) / 2)), items: [{ x: Math.floor((scr.cols - 52) / 2), w: 52 }] });
+  if (ui.decor !== false) drawDecor(scr, placeDecor(theme.decor, scr.cols, scr.rows, blocks, BLOCK_H), ui.frame);
+  const lanes = ui.pets ? petLanes(blocks, scr.cols, scr.rows, BLOCK_H, TILE_H) : [];
+  if (lanes.length) {
+    ui.pets.update(ui.frame, petWorld(blocks, lanes, agents));
+    drawPets(scr, ui.pets, lanes, ui.frame);
+  }
+  paintBackground(scr, theme, ui.frame);
+  finishText(scr, theme);
 }
 
 function emptyRoom(scr, ui) {
   const cv = new Canvas(TILE_W, TILE_H);
-  drawAgent(cv, { hair: 'bob', hairColor: 'pink', skin: 'light', eyes: 'violet', outfit: 'hoodie', outfitColor: 'mint', accessory: 'none', buddy: 'cat' }, { state: 'sleeping', frame: ui.frame, seed: 0 });
+  drawAgent(cv, { hair: 'bob', hairColor: 'pink', skin: 'light', eyes: 'violet', outfit: 'hoodie', outfitColor: 'mint', accessory: 'none', buddy: 'cat' }, { state: 'sleeping', frame: ui.frame, seed: 0, desk: getTheme(ui.theme).desk });
   const x = Math.max(0, Math.floor((scr.cols - TILE_W) / 2));
   const y = Math.max(2, Math.floor((scr.rows - 18) / 2));
   scr.blit(cv, x, y);
@@ -322,9 +341,22 @@ export function drawDressUp(scr, d, ui) {
     if (sel) scr.text(x + 15, y, val, DARK, PINK, true); else scr.text(x + 15, y, val);
     if (locked) scr.text(x + 16 + val.length, y, `locked · ${need} turns`, YELLOW);
   });
-  const help = '↑↓ choose   ←→ change   r random   s save   esc cancel';
-  scr.text(x, 3 + SLOTS.length * 2 + 1, clip(ui.flash || help, scr.cols - x - 1), ui.flash ? YELLOW : GREY);
-  scr.text(x, 3 + SLOTS.length * 2 + 3, clip(`Saved for every session in ${d.key.replace(process.env.HOME || '~', '~')}`, scr.cols - x - 1), GREY);
+  // Two help lines; a flash message (look codes, import errors) wraps over both.
+  const w = scr.cols - x - 1;
+  const y0 = 3 + SLOTS.length * 2;
+  const help = ui.flash ? wrap2(ui.flash, w) : ['↑↓ choose  ←→ change  r random', 'c copy code  p paste  s save  esc back'];
+  help.forEach((line, i) => scr.text(x, y0 + i, clip(line, w), ui.flash ? YELLOW : GREY));
+  const n = scr.text(x, y0 + 2, 'Look code ', GREY);
+  scr.text(x + n, y0 + 2, clip(encodeLook(d.look), w - n), PINK, null, true);
+  scr.text(x, y0 + 3, clip(`Saved for every session in ${d.key.replace(process.env.HOME || '~', '~')}`, w), GREY);
+}
+
+// Splits text into at most two lines of width w, at a space when possible.
+function wrap2(s, w) {
+  if (s.length <= w) return [s];
+  const cut = s.lastIndexOf(' ', w);
+  const at = cut > w / 2 ? cut : w;
+  return [s.slice(0, at), s.slice(at).trim()];
 }
 
 // ---------------------------------------------------------------- recap

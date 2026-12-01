@@ -54,13 +54,112 @@ Next to the meter, each agent has a tiny strip of the last `historyMinutes` (10)
 
 ## Dress them up
 
-Press `d` on a character to open the dress-up screen. You can change hair style and colour, skin tone, eye colour, outfit and its colour, accessory, and desk buddy. Looks are saved per project folder, so the same project is always the same character. Projects you haven't dressed get a random but stable look.
+Press `d` on a character to open the dress-up screen. You can change hair style and colour, skin tone, eye colour, outfit and its colour, accessory, and desk buddy. Looks are saved per project folder, so the same project is always the same character. Projects you haven't dressed get a random but stable look, and `r` in the dress-up screen rolls a new random one.
 
-Some items unlock as your agents finish turns: crown (10), wizard hat (50), space suit (100), ghost buddy (250). Press `r` for today's recap and unlock progress.
+### Wardrobe
+
+| Slot | Options |
+| --- | --- |
+| Hair style | bob, long, pigtails, spiky, bun, buzz, ponytail, afro, curly |
+| Hair colour | brown, black, blonde, ginger, pink, lavender, mint, sky, white |
+| Skin tone | porcelain, light, tan, brown, deep |
+| Eye colour | brown, blue, green, violet |
+| Outfit | hoodie, tee, overalls, sweater, suit, spacesuit, santa, pumpkin, raincoat |
+| Outfit colour | red, orange, yellow, mint, teal, sky, navy, purple, pink, grey |
+| Accessory | none, glasses, headphones, catears, bow, beanie, flower, crown, wizard, santahat, antlers, witchhat, bunnyears, partyhat, sunglasses, halo |
+| Desk buddy | none, cat, plant, mug, duck, ghost, bunny, frog, cactus |
+
+The santa, pumpkin and raincoat outfits have their own colours, so they ignore the outfit colour. Antlers come with a red nose.
+
+Some items unlock as your agents finish turns: crown (10), frog buddy (25), wizard hat (50), space suit (100), ghost buddy (250), halo (500). Press `r` for today's recap and unlock progress.
+
+### Seasonal hats
+
+Characters you haven't dressed put on a seasonal accessory at the right time of year: a santa hat or antlers in December, a party hat on New Year's Eve and New Year's Day, a witch hat in the last week of October, and bunny ears in spring (20 March to 20 April). Saved looks are never changed. Set `"seasonal": false` to turn this off, or change the dates and hats with `seasons`:
+
+```json
+{
+  "seasonal": true,
+  "seasons": [
+    { "from": "12-31", "to": "01-01", "accessories": ["partyhat"] },
+    { "from": "12-01", "to": "12-30", "accessories": ["santahat", "antlers"] },
+    { "from": "10-24", "to": "10-31", "accessories": ["witchhat"] },
+    { "from": "03-20", "to": "04-20", "accessories": ["bunnyears"] }
+  ]
+}
+```
+
+Dates are `MM-DD` and inclusive. The first season that matches wins, and a range can wrap past the new year. Each project always gets the same pick from the list.
+
+### Share a look
+
+Every look has a short code like `px1-54034502j`. In the dress-up screen the current code is shown under the options:
+
+- `c` copies the code to the clipboard (pbcopy on macOS, wl-copy, xclip or xsel on Linux). If none of them is installed, the code is just shown.
+- `p` pastes a code from the clipboard into the preview. Press `s` to keep it. The code can be inside other text, like a chat message.
+
+From the command line:
+
+```sh
+pixelops look px1-54034502j                        # preview it in a few states
+pixelops look px1-54034502j --apply ~/code/api     # save it for that project
+pixelops look --export ~/code/api                  # print the code of a project's current look
+```
+
+Locked items in a code can be previewed but not saved until you unlock them. Codes are versioned (`px1-`), so codes made today keep working when new items are added.
+
+## Room themes and pets
+
+Press `T` (shift-t) to cycle the room theme, or start with `--theme <name>`:
+
+| Theme | Look |
+| --- | --- |
+| `office` (default) | the classic room on your terminal's own background, with a window, plants, a clock and a bookshelf in free space |
+| `cafe` | warm wooden walls and counters, a string of twinkling bulbs, hanging lamps, a chalkboard menu, a coffee machine and cake |
+| `space` | a twinkling starfield, metallic consoles with blinking lights, a ringed planet, a moon and a rocket |
+| `night` | a dark blue room, a moon in the window, glowing desk lamps and a floor lamp |
+
+Decorations only go where they fit between the desks, so they never cover an agent or its text. Themes with a background fill the whole room and recolour the text so it stays readable. The theme you pick with `T` is saved to your config (turn that off with `"saveTheme": false`), and `"themeDecor": false` hides the decorations.
+
+Pets wander the floor below the desks (or in front of the last row of desks when the room is full). They walk, sit, hop and nap, trot over to sit beside an agent that needs you, and curl up to sleep when every agent is asleep. They never walk over text. Choose them with `pets`:
+
+```json
+{ "pets": ["cat", "dog"] }
+{ "pets": { "count": 3, "kinds": ["bunny", "cat"] } }
+{ "pets": [] }
+```
+
+Kinds are `cat`, `dog` and `bunny`; one cat by default, at most `petsMax` (6). `--pets cat,dog` or `--pets none` overrides it for one run. The demo brings a cat, a dog and a bunny (`demoPets`) and switches themes every `demoThemeCycleSec` (30) seconds until you press `T`.
 
 ## Keys
 
-`←→↑↓` select · `d` dress up · `v` room / list view · `r` recap · `n` notifications on/off · `t` history strip on/off · `q` quit
+`←→↑↓` select · `enter` jump to its terminal · `d` dress up · `v` room / list view · `c` settings · `T` next room theme · `r` recap · `n` notifications on/off · `t` history strip on/off · `q` quit
+
+In the dress-up screen: `↑↓` choose a slot · `←→` change it · `r` random · `c` copy look code · `p` paste look code · `s` save · `esc` cancel
+
+## Jump to an agent
+
+Select a character and press `enter` to switch to the terminal that session runs in, so you can approve or answer right away. From a shell:
+
+```sh
+pixelops jump api-server         # by name (or part of it)
+pixelops jump 3f2a               # by session id prefix
+pixelops jump                    # list which terminal every session runs in
+pixelops jump api --dry-run      # show where it runs without switching
+```
+
+PixelOps finds the running `claude` process for the session. Claude Code's own `~/.claude/sessions/<pid>.json` files give the exact session id; without them it matches the working folder and picks the newest process, and tells you when that was a guess. Then it looks at the process's terminal:
+
+| Where the session runs | What happens |
+| --- | --- |
+| tmux | selects the window and pane, and switches your tmux client to it |
+| iTerm2 | selects the window, tab and pane by tty, and brings iTerm2 to the front |
+| Terminal.app | selects the tab by tty, and brings its window to the front |
+| Ghostty, VS Code, Cursor, WezTerm, kitty, others | brings the app to the front and tells you the tty, since there is no API to pick a tab |
+| Claude desktop app, IDE or SDK sessions | brings the app to the front if it can, with a message |
+
+macOS may ask once whether your terminal can control iTerm2 or Terminal. On Linux, tmux works and other terminals get a message. Subagents jump to their parent session.
+
 
 ## Status line for tmux and shell prompts
 
@@ -111,9 +210,41 @@ Or give agents the MCP server, which has the tools `list_agents` and `check_file
 claude mcp add pixelops -- npx pixelops mcp
 ```
 
+## Settings
+
+Press `c` in the room or list view to open the settings box. Settings are grouped (Alerts, Agents, Moods & loops, Context, Display, Timing), and the selected one's help text and the config file path are shown at the bottom.
+
+| Key | Does |
+| --- | --- |
+| `↑↓` | select a setting |
+| `←→` | change it: numbers step within their range, on/off toggles, choices cycle |
+| `enter` | toggle an on/off setting |
+| `x` | back to the default |
+| `s` | save to `config.json` |
+| `e` | open `config.json` in your editor |
+| `esc` / `c` | close (asks once if there are unsaved changes) |
+
+Changing a chime plays it as a preview on macOS. Lists and per-model limits (`approvalExemptTools`, `loopExemptTools`, `contextLimits`) are edited in the file. Saving writes only values that differ from the defaults and keeps everything else in the file, including your saved looks. `e` launches GUI editors (Cursor, VS Code, `open`); if `$EDITOR` is a terminal editor like vim, run `pixelops config --edit` in another terminal.
+
+From the command line:
+
+```sh
+pixelops config                        # every setting, changed ones marked: approvalWaitSec  10  (default 6)
+pixelops config --json                 # the effective config as JSON
+pixelops config get sound.done
+pixelops config set approvalWaitSec 10 # numbers, true/false/on/off, lists as a,b or JSON
+pixelops config set soundNames.done Hero
+pixelops config reset approvalWaitSec  # remove it from the file so the default applies
+pixelops config --edit                 # open the file in $VISUAL / $EDITOR (or cursor, code, open, xdg-open)
+```
+
+Values are checked against their allowed range or choices, and unknown keys get a "did you mean" hint.
+
+**Live reload:** the running app watches `config.json`. Save it from any editor (or `pixelops config set` in another terminal) and the room picks up the change right away with a "Settings reloaded" note. If the file has a JSON error, PixelOps keeps the previous settings and shows the error instead. Values outside their allowed range fall back to the default.
+
 ## Configuration
 
-Settings live in `~/.config/pixelops/config.json`. Every key is optional:
+Settings live in `~/.config/pixelops/config.json` (or `$PIXELOPS_CONFIG_DIR/config.json`). Every key is optional:
 
 ```json
 {
@@ -121,7 +252,7 @@ Settings live in `~/.config/pixelops/config.json`. Every key is optional:
   "approvalExemptTools": ["Bash", "BashOutput", "Agent", "Task"],
   "sleepAfterMin": 10,
   "leaveAfterMin": 60,
-  "subagentLingerSec": 90,
+  "subagentLingerSec": 10,
   "conflictWindowMin": 15,
   "moodSweatAfter": 3,
   "moodDizzyAfter": 5,
@@ -141,18 +272,29 @@ Settings live in `~/.config/pixelops/config.json`. Every key is optional:
   "fps": 8,
   "includeSubagents": true,
   "view": "room",
+  "theme": "office",
+  "saveTheme": true,
+  "themeDecor": true,
+  "pets": ["cat"],
+  "petsMax": 6,
+  "demoPets": ["cat", "dog", "bunny"],
+  "demoThemeCycleSec": 30,
   "notify": { "needsYou": true, "done": true, "loop": true },
   "sound": { "needsYou": true, "done": false, "loop": true },
   "soundNames": { "needsYou": "Ping", "done": "Glass", "loop": "Basso" },
+  "jump": { "enabled": true, "terminals": ["tmux", "iterm", "terminal"], "activateFallback": true, "timeoutMs": 3000 },
+  "seasonal": true,
+  "clipboardTimeoutMs": 1000,
   "looks": {
     "/Users/you/code/api": { "hair": "pigtails", "hairColor": "pink", "outfit": "hoodie", "outfitColor": "mint", "accessory": "headphones", "buddy": "cat" }
   }
 }
 ```
 
-`contextLimits` maps part of a model id to its window size and wins over the other two limits. `loopExemptTools` are tools that are expected to repeat (polling a background shell). `historyMax` caps how many state changes are kept per agent.
+`contextLimits` maps part of a model id to its window size and wins over the other two limits. `loopExemptTools` are tools that are expected to repeat (polling a background shell). `historyMax` caps how many state changes are kept per agent. `jump.terminals` lists where `enter` may switch tabs (drop one to skip it), `jump.activateFallback` brings other apps to the front, and `jump.timeoutMs` limits each lookup command.
+`contextLimits` maps part of a model id to its window size and wins over the other two limits. `loopExemptTools` are tools that are expected to repeat (polling a background shell). `historyMax` caps how many state changes are kept per agent. `seasonal` and `seasons` are described in [Seasonal hats](#seasonal-hats). `clipboardTimeoutMs` is how long copy and paste wait for the clipboard tool.
 
-Flags override some of these for one run: `--approval <sec>`, `--window <min>`, `--no-notify`, `--dir <path>`, `--list`.
+Flags override some of these for one run: `--approval <sec>`, `--window <min>`, `--no-notify`, `--dir <path>`, `--list`, `--theme <name>`, `--pets <list>`.
 
 ## How it works
 

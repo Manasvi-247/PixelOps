@@ -61,10 +61,12 @@ export const OUTFIT_COLORS = {
   grey: '#9aa0a8',
 };
 
-export const HAIR_STYLES = ['bob', 'long', 'pigtails', 'spiky', 'bun', 'buzz'];
-export const OUTFITS = ['hoodie', 'tee', 'overalls', 'sweater', 'suit', 'spacesuit'];
-export const ACCESSORIES = ['none', 'glasses', 'headphones', 'catears', 'bow', 'beanie', 'flower', 'crown', 'wizard'];
-export const BUDDIES = ['none', 'cat', 'plant', 'mug', 'duck', 'ghost'];
+// Append new options at the end: looks.js keeps the original lists for stable default looks.
+export const HAIR_STYLES = ['bob', 'long', 'pigtails', 'spiky', 'bun', 'buzz', 'ponytail', 'afro', 'curly'];
+export const OUTFITS = ['hoodie', 'tee', 'overalls', 'sweater', 'suit', 'spacesuit', 'santa', 'pumpkin', 'raincoat'];
+export const ACCESSORIES = ['none', 'glasses', 'headphones', 'catears', 'bow', 'beanie', 'flower', 'crown', 'wizard',
+  'santahat', 'antlers', 'witchhat', 'bunnyears', 'partyhat', 'sunglasses', 'halo'];
+export const BUDDIES = ['none', 'cat', 'plant', 'mug', 'duck', 'ghost', 'bunny', 'frog', 'cactus'];
 
 export const STATE_COLORS = {
   typing: '#6ee7a0',

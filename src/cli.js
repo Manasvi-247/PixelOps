@@ -2,6 +2,7 @@
 
 import fs from 'node:fs';
 import { loadConfig, CONFIG_PATH } from './config.js';
+import { THEME_NAMES, isTheme } from './themes.js';
 
 const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
@@ -16,9 +17,17 @@ Usage
   pixelops who [--json]       print what every session is doing
   pixelops who --file <path>  is anyone else editing this file?
   pixelops recap              print today's recap and unlock progress
+  pixelops jump <name|id>     switch to that session's terminal (tmux, iTerm2, Terminal)
+  pixelops jump               list which terminal every session runs in
   pixelops install-hooks      exact approval/done states via Claude Code hooks
   pixelops uninstall-hooks    remove those hooks
   pixelops mcp                run the MCP server (list_agents, check_file)
+  pixelops look <code>        preview a shared look code (like px1-54034502j)
+  pixelops look <code> --apply <project-path>
+                              save that look for a project folder
+  pixelops look --export <project-path>
+                              print the look code of a project's character
+  pixelops config             show every setting (--json, get, set, reset, --edit)
 
 Options
   --window <min>    minutes an idle session stays in the room (default 60)
@@ -28,16 +37,22 @@ Options
   --yes             skip the confirmation in install-hooks
   --plain           --line without colours
   --tmux            --line with tmux #[fg=...] colours
+  --dry-run         jump: show where the session runs without switching
+  --theme <name>    room theme: ${THEME_NAMES.join(', ')} (default office)
+  --pets <list>     pets in the room, e.g. cat,dog,bunny or none (default cat)
 
-Keys:  arrows select · d dress up · v room/list · r recap · n notifications · t history · q quit
+Keys:  arrows select · enter jump · d dress up · v room/list · c settings · T theme · r recap · n notifications · t history · q quit
+Dress up: c copy look code · p paste a look code · s save · esc cancel
 Config: ${CONFIG_PATH}`;
 
 function parse(argv) {
-  const o = { cmd: null, flags: {} };
+  const o = { cmd: null, flags: {}, args: [] };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const val = () => argv[++i];
     if (!a.startsWith('-') && !o.cmd) o.cmd = a;
+    else if (!a.startsWith('-') && o.cmd === 'jump' && !o.arg) o.arg = a;
+    else if (a === '--dry-run') o.flags.dryRun = true;
     else if (a === '--demo') o.flags.demo = true;
     else if (a === '--list') o.flags.list = true;
     else if (a === '--line') o.flags.line = true;
@@ -53,20 +68,38 @@ function parse(argv) {
     else if (a === '--file') o.flags.file = val();
     else if (a === '--cols') o.flags.cols = Number(val());
     else if (a === '--rows') o.flags.rows = Number(val());
+    else if (a === '--apply') o.flags.apply = val();
+    else if (a === '--export') o.flags.export = val();
+    else if (a === '--theme') o.flags.theme = val();
+    else if (a === '--pets') o.flags.pets = val();
     else if (a === '-h' || a === '--help') o.cmd = 'help';
     else if (a === '-v' || a === '--version') o.cmd = 'version';
+    else if (!a.startsWith('-') && o.cmd === 'look') o.args.push(a);
     else { o.cmd = 'help'; o.bad = a; }
   }
   return o;
 }
 
 export async function main(argv) {
-  const { cmd, flags, bad } = parse(argv);
+  if (argv[0] === 'config') {
+    const { runConfig } = await import('./settings.js');
+    process.exitCode = runConfig(argv.slice(1));
+    return;
+  }
+  const { cmd, flags, bad, arg, args } = parse(argv);
   const overrides = {};
   if (flags.window > 0) overrides.leaveAfterMin = flags.window;
   if (flags.approval > 0) overrides.approvalWaitSec = flags.approval;
   if (flags.dir) overrides.dir = flags.dir;
   if (flags.noNotify) overrides.notify = { needsYou: false, done: false, loop: false };
+  if (flags.theme !== undefined) {
+    if (!isTheme(flags.theme)) {
+      console.error(`Unknown theme: ${flags.theme}. Try one of: ${THEME_NAMES.join(', ')}`);
+      process.exit(1);
+    }
+    overrides.theme = flags.theme.toLowerCase();
+  }
+  if (flags.pets !== undefined) overrides.pets = flags.pets || 'none';
 
   switch (flags.line && !cmd ? 'line' : cmd) {
     case 'line': {
@@ -85,6 +118,10 @@ export async function main(argv) {
       const { runMcp } = await import('./who.js');
       return runMcp(loadConfig(overrides).cfg, pkg.version);
     }
+    case 'jump': {
+      const { runJump } = await import('./jump.js');
+      return runJump(loadConfig(overrides).cfg, arg, { dryRun: flags.dryRun });
+    }
     case 'install-hooks': {
       const { installHooks } = await import('./hooks.js');
       return installHooks({ yes: flags.yes });
@@ -100,6 +137,10 @@ export async function main(argv) {
       console.log(`All time: ${s.totals.turns} turns · ${s.totals.days} active days · ${s.streak} day streak`);
       for (const u of s.unlocks) console.log(`  ${s.totals.turns >= u.turns ? '★ unlocked' : `· ${s.totals.turns}/${u.turns}`}  ${u.label}`);
       return;
+    }
+    case 'look': {
+      const { runLook } = await import('./share.js');
+      return runLook(args, flags);
     }
     case 'version':
       return console.log(pkg.version);
