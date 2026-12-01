@@ -259,7 +259,9 @@ class Session {
         const call = this.open.get(c.tool_use_id);
         this.open.delete(c.tool_use_id);
         const text = textOf(c.content);
-        if (/interrupted by user|doesn't want to proceed/i.test(text)) {
+        // Only Claude Code's own interrupt/reject messages, which start the result; a file
+        // or command output that merely contains these words is a normal result.
+        if (/^\s*(\[Request interrupted by user|The user doesn't want to proceed)/i.test(text)) {
           this.last = 'idle';
           this.resetLoop();
           continue;
@@ -429,8 +431,9 @@ export class Tracker {
       state = 'idle';
     }
     if (!s.open.size && idle > cfg.sleepAfterMin * 60000) state = 'sleeping';
-    // A subagent whose file stopped changing has finished (or died): let it leave.
-    if (s.parentId && !s.open.size && idle > cfg.subagentLingerSec * 1000) return null;
+    // A finished subagent leaves after a short linger. One that is still thinking can go
+    // minutes without writing, so it stays until it falls asleep (or finishes).
+    if (s.parentId && (state === 'done' || state === 'idle') && idle > cfg.subagentLingerSec * 1000) return null;
     if (s.parentId && state === 'sleeping') return null;
 
     const name = s.parentId

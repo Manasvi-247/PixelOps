@@ -71,3 +71,20 @@ test('hook approval events override the heuristic', () => {
   const a = new Tracker(cfg).poll().find((x) => x.id === 'sess-3');
   assert.equal(a.state, 'approval');
 });
+
+test('a tool result that merely mentions an interruption is a normal result', () => {
+  write(toolUse('r1', 'Read', { file_path: '/code/api/sessions.js' }));
+  write({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'r1', content: 'if (/interrupted by user/.test(text)) {' }] } });
+  assert.equal(state(new Tracker(cfg)).state, 'thinking');
+});
+
+test('a subagent that is still thinking stays visible after the done-linger', () => {
+  const sdir = path.join(proj, 'sess-1', 'subagents');
+  fs.mkdirSync(sdir, { recursive: true });
+  const sf = path.join(sdir, 'agent-x.jsonl');
+  fs.writeFileSync(sf, JSON.stringify({ timestamp: now, type: 'user', message: { content: 'go' } }) + '\n');
+  const past = new Date(Date.now() - 120000);
+  fs.utimesSync(sf, past, past);
+  const sub = new Tracker(cfg).poll().find((a) => a.id === 'agent-x');
+  assert.equal(sub?.state, 'thinking');
+});
