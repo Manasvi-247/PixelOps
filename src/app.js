@@ -35,11 +35,12 @@ export async function runApp(opts) {
   let lookFor = makeLookFor(cfg, opts.demo);
   const ui = {
     view: opts.list ? 'list' : cfg.view, mode: 'room', sel: 0, scroll: 0, frame: 0,
-    notify: cfg.notify.needsYou || cfg.notify.done, demo: !!opts.demo, hooks: !opts.demo && hooksInstalled(),
-    stats: null, dress: null, flash: '', flashUntil: 0,
+    notify: cfg.notify.needsYou || cfg.notify.done || cfg.notify.loop, demo: !!opts.demo, hooks: !opts.demo && hooksInstalled(),
+    stats: null, dress: null, flash: '', flashUntil: 0, cfg, history: cfg.showHistory,
   };
   let agents = source.poll();
   const prevStates = new Map();
+  const prevLoop = new Map();
   const armedAt = Date.now() + 3000;
 
   if (opts.snapshot) {
@@ -58,6 +59,11 @@ export async function runApp(opts) {
     const now = Date.now();
     const alertCfg = { ...cfg, notify: ui.notify ? cfg.notify : {}, sound: ui.notify ? cfg.sound : {} };
     for (const a of agents) {
+      const wasLooping = prevLoop.get(a.key);
+      prevLoop.set(a.key, !!a.looping);
+      if (a.looping && wasLooping === false && now >= armedAt) {
+        alert(alertCfg, 'loop', `${a.name} looks stuck in a loop`, a.loopWhat ? `${a.loopWhat} ×${a.loopCount}` : 'Repeating the same tool call');
+      }
       if (a.isSub) continue;
       const before = prevStates.get(a.key);
       prevStates.set(a.key, a.state);
@@ -107,6 +113,7 @@ export async function runApp(opts) {
     raw.looks = { ...(raw.looks || {}), [d.key]: d.look };
     saveRaw(raw);
     ({ cfg } = loadConfig(opts.overrides));
+    ui.cfg = cfg;
     lookFor = makeLookFor(cfg, opts.demo);
     ui.mode = 'room';
     flash(`Saved look for ${d.name}`);
@@ -158,6 +165,7 @@ export async function runApp(opts) {
     else if (k === 'd') openDress();
     else if (k === 'r') { ui.mode = 'recap'; loadStats(); }
     else if (k === 'n') { ui.notify = !ui.notify; flash(`Notifications ${ui.notify ? 'on' : 'off'}`); }
+    else if (k === 't') { ui.history = !ui.history; flash(`History strip ${ui.history ? 'on' : 'off'}`); }
   };
 
   let pollTimer, drawTimer;

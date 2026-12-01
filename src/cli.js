@@ -11,6 +11,8 @@ Usage
   pixelops                    open the room (all sessions as pixel characters)
   pixelops --list             open in compact list view
   pixelops --demo             fake agents cycling through every state
+  pixelops --line             one status line for tmux / shell prompts, then exit
+                              (also: pixelops line; add --plain or --tmux)
   pixelops who [--json]       print what every session is doing
   pixelops who --file <path>  is anyone else editing this file?
   pixelops recap              print today's recap and unlock progress
@@ -24,8 +26,10 @@ Options
   --no-notify       never send desktop notifications
   --dir <path>      transcripts folder (default ~/.claude/projects)
   --yes             skip the confirmation in install-hooks
+  --plain           --line without colours
+  --tmux            --line with tmux #[fg=...] colours
 
-Keys:  arrows select · d dress up · v room/list · r recap · n notifications · q quit
+Keys:  arrows select · d dress up · v room/list · r recap · n notifications · t history · q quit
 Config: ${CONFIG_PATH}`;
 
 function parse(argv) {
@@ -36,6 +40,9 @@ function parse(argv) {
     if (!a.startsWith('-') && !o.cmd) o.cmd = a;
     else if (a === '--demo') o.flags.demo = true;
     else if (a === '--list') o.flags.list = true;
+    else if (a === '--line') o.flags.line = true;
+    else if (a === '--plain') o.flags.plain = true;
+    else if (a === '--tmux') o.flags.tmux = true;
     else if (a === '--snapshot') o.flags.snapshot = true;
     else if (a === '--json') o.flags.json = true;
     else if (a === '--yes' || a === '-y') o.flags.yes = true;
@@ -59,9 +66,13 @@ export async function main(argv) {
   if (flags.window > 0) overrides.leaveAfterMin = flags.window;
   if (flags.approval > 0) overrides.approvalWaitSec = flags.approval;
   if (flags.dir) overrides.dir = flags.dir;
-  if (flags.noNotify) overrides.notify = { needsYou: false, done: false };
+  if (flags.noNotify) overrides.notify = { needsYou: false, done: false, loop: false };
 
-  switch (cmd) {
+  switch (flags.line && !cmd ? 'line' : cmd) {
+    case 'line': {
+      const { runLine } = await import('./line.js');
+      return runLine(loadConfig(overrides).cfg, { plain: flags.plain, tmux: flags.tmux });
+    }
     case 'hook': {
       const { runHook } = await import('./hooks.js');
       return runHook();

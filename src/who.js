@@ -4,7 +4,7 @@ import path from 'node:path';
 import readline from 'node:readline';
 import { Tracker } from './sessions.js';
 import { STATE_LABELS } from './palette.js';
-import { ago, clip } from './render.js';
+import { ago, clip, tokens, meterText } from './render.js';
 
 export function snapshot(cfg) {
   const t = new Tracker(cfg);
@@ -24,7 +24,22 @@ function summary(a) {
     recentlyEdited: a.files,
     sharedFiles: a.conflicts.map((c) => ({ file: c.file, alsoEditedBy: c.with })),
     needsYou: a.needsYou,
+    looping: !!a.looping,
+    loop: a.looping ? { call: a.loopWhat, repeats: a.loopCount } : null,
+    model: a.model || null,
+    context: a.ctxUsed ? { used: a.ctxUsed, limit: a.ctxLimit, percent: a.ctxPct } : null,
+    outputTokens: a.outTokens || 0,
+    runningSeconds: Math.round((a.runMs || 0) / 1000),
   };
+}
+
+// "ctx ▰▰▰▱▱ 62% (124k/200k) · 12k out · up 1h 3m"
+export function usageLine(a) {
+  const parts = [];
+  if (a.ctxUsed) parts.push(`${meterText(a.ctxPct)} (${tokens(a.ctxUsed)}/${tokens(a.ctxLimit)})`);
+  if (a.outTokens) parts.push(`${tokens(a.outTokens)} out`);
+  if (a.runMs) parts.push(`up ${ago(a.runMs)}`);
+  return parts.join(' · ');
 }
 
 export function editorsOf(agents, file) {
@@ -48,6 +63,9 @@ export function runWho(cfg, { json = false, file = null } = {}) {
     const head = `${a.isSub ? '  ↳ ' : ''}${clip(a.name, 36)}`;
     console.log(`${head.padEnd(42)} ${STATE_LABELS[a.state].padEnd(15)} ${clip(a.detail, 40)}`);
     if (!a.isSub) console.log(`${''.padEnd(4)}${a.project.replace(home, '~')} · for ${ago(a.since)}`);
+    const usage = usageLine(a);
+    if (usage) console.log(`${''.padEnd(4)}${usage}`);
+    if (a.looping) console.log(`${''.padEnd(4)}↻ looping: ${a.loopWhat} repeated ${a.loopCount}×`);
     if (a.files.length) console.log(`${''.padEnd(4)}edited: ${a.files.map((f) => path.basename(f)).join(', ')}`);
     for (const c of a.conflicts) console.log(`${''.padEnd(4)}! ${path.basename(c.file)} is also being edited by ${c.with}`);
   }
@@ -56,7 +74,7 @@ export function runWho(cfg, { json = false, file = null } = {}) {
 const TOOLS = [
   {
     name: 'list_agents',
-    description: 'List every active Claude Code session on this machine: project, state (typing, running, needs approval, done...), what it is doing now, and files it edited recently. Use before large edits to avoid clashing with parallel agents.',
+    description: 'List every active Claude Code session on this machine: project, state (typing, running, needs approval, done...), what it is doing now, files it edited recently, context window use, output tokens, running time, and whether it looks stuck in a loop. Use before large edits to avoid clashing with parallel agents.',
     inputSchema: { type: 'object', properties: {} },
   },
   {

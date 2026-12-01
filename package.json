@@ -1,6 +1,6 @@
 {
   "name": "pixelops",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Cute pixel characters for every Claude Code session, right in your terminal. See which agent needs you at a glance.",
   "repository": {
     "type": "git",

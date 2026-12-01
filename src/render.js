@@ -4,6 +4,8 @@
 import { Canvas, drawAgent, drawMini, drawFaceIcon, TILE_W, TILE_H, MINI_W } from './sprites.js';
 import { hexToRgb, STATE_COLORS, STATE_LABELS } from './palette.js';
 import { SLOTS, lockedAt } from './looks.js';
+import { counts, historyBuckets } from './sessions.js';
+import { DEFAULTS } from './config.js';
 
 const RESET = '\x1b[0m';
 
@@ -78,6 +80,9 @@ const GREY = '#8b90a0';
 const DARK = '#1b1622';
 const PINK = '#ff8fc0';
 const YELLOW = '#ffd23f';
+const RED = '#ff6b6b';
+const GREEN = '#6ee7a0';
+const LOOP = '#ff9a4d';
 
 export function ago(ms) {
   const s = Math.floor(ms / 1000);
@@ -92,16 +97,37 @@ export function clip(s, n) {
   return s.length > n ? s.slice(0, Math.max(0, n - 1)) + '…' : s;
 }
 
-function counts(agents) {
-  const c = { working: 0, needs: 0, done: 0, asleep: 0 };
-  for (const a of agents) {
-    if (a.isSub) continue;
-    if (a.needsYou) c.needs++;
-    else if (a.state === 'done') c.done++;
-    else if (a.state === 'sleeping' || a.state === 'idle') c.asleep++;
-    else c.working++;
-  }
-  return c;
+export function tokens(n) {
+  n = n || 0;
+  if (n < 1000) return String(n);
+  if (n < 1e6) return `${(n / 1000).toFixed(n < 10000 ? 1 : 0)}k`;
+  return `${(n / 1e6).toFixed(1).replace(/\.0$/, '')}M`;
+}
+
+export function ctxColor(pct, cfg = DEFAULTS) {
+  if (pct >= cfg.contextHighPct) return RED;
+  if (pct >= cfg.contextWarnPct) return YELLOW;
+  return GREEN;
+}
+
+// "ctx ▰▰▰▱▱ 62%": always the same width so the columns after it line up.
+export function meterText(pct, cells = 5, prefix = true) {
+  const head = prefix ? 'ctx ' : '';
+  if (pct == null) return `${head}${'▱'.repeat(cells)}  –`;
+  const k = Math.max(0, Math.min(cells, Math.round((pct / 100) * cells)));
+  return `${head}${'▰'.repeat(k)}${'▱'.repeat(cells - k)}${pct >= 100 ? '' : ' '}${String(pct).padStart(2)}%`;
+}
+
+function drawMeter(scr, x, y, a, cfg, cells = 5, prefix = true) {
+  const color = a.ctxPct == null ? GREY : ctxColor(a.ctxPct, cfg);
+  return scr.text(x, y, meterText(a.ctxPct, cells, prefix), color);
+}
+
+// One coloured cell per time bucket; '·' where there is no data yet.
+function drawStrip(scr, x, y, a, n, cfg, now) {
+  const b = historyBuckets(a.history, now, cfg.historyMinutes * 60000, n);
+  b.forEach((st, i) => scr.text(x + i, y, st ? '▆' : '·', st ? STATE_COLORS[st] || GREY : '#4a4f5c'));
+  return n;
 }
 
 function header(scr, agents, ui) {
@@ -109,6 +135,7 @@ function header(scr, agents, ui) {
   let x = scr.text(0, 0, ' PixelOps ', DARK, PINK, true) + 1;
   x += scr.text(x, 0, `● ${c.working} working`, STATE_COLORS.typing) + 2;
   x += scr.text(x, 0, `! ${c.needs} need${c.needs === 1 ? 's' : ''} you`, c.needs ? DARK : GREY, c.needs ? YELLOW : null, !!c.needs) + 2;
+  if (c.looping) x += scr.text(x, 0, `↻ ${c.looping} looping`, DARK, LOOP, true) + 2;
   x += scr.text(x, 0, `♥ ${c.done} done`, PINK) + 2;
   x += scr.text(x, 0, `z ${c.asleep} asleep`, GREY) + 2;
   const right = ui.demo ? 'demo mode' : ui.hooks ? 'hooks on' : 'hooks off · pixelops install-hooks';
@@ -118,14 +145,14 @@ function header(scr, agents, ui) {
 function footer(scr, ui, agents) {
   const conflicts = [];
   for (const a of agents) for (const k of a.conflicts || []) if (a.name < k.with) conflicts.push(`${a.name} and ${k.with} are both editing ${k.file.split('/').pop()}`);
-  if (conflicts.length) scr.text(1, scr.rows - 2, clip(`! ${[...new Set(conflicts)].join('  ·  ')}`, scr.cols - 2), '#ff6b6b', null, true);
-  const keys = `←→↑↓ select   d dress up   v ${ui.view === 'room' ? 'list' : 'room'}   r recap   n notify ${ui.notify ? 'on' : 'off'}   q quit`;
+  if (conflicts.length) scr.text(1, scr.rows - 2, clip(`! ${[...new Set(conflicts)].join('  ·  ')}`, scr.cols - 2), RED, null, true);
+  const keys = `←→↑↓ select   d dress up   v ${ui.view === 'room' ? 'list' : 'room'}   r recap   n notify ${ui.notify ? 'on' : 'off'}   t history ${ui.history ? 'on' : 'off'}   q quit`;
   scr.text(1, scr.rows - 1, clip(ui.flash || keys, scr.cols - 2), ui.flash ? YELLOW : GREY);
 }
 
 // ---------------------------------------------------------------- room view
 
-const TEXT_ROWS = 3;
+const TEXT_ROWS = 4;
 const BLOCK_H = TILE_H / 2 + TEXT_ROWS + 1;
 
 export function layoutRoom(agents, cols) {
@@ -144,6 +171,7 @@ export function layoutRoom(agents, cols) {
 
 function drawTile(scr, it, top, ui, lookFor) {
   const { a, x, w } = it;
+  const cfg = ui.cfg || DEFAULTS;
   const cv = new Canvas(w, TILE_H);
   const anim = { ...a, frame: ui.frame };
   if (a.isSub) drawMini(cv, lookFor(a), anim); else drawAgent(cv, lookFor(a), anim);
@@ -156,17 +184,25 @@ function drawTile(scr, it, top, ui, lookFor) {
   else scr.text(x, ty, name, null, null, true);
   if (a.isSub) {
     scr.text(x, ty + 1, clip(STATE_LABELS[a.state], w), color);
-    scr.text(x, ty + 2, clip(a.detail, w), GREY);
+    if (a.looping) scr.text(x, ty + 2, '↻ looping', LOOP, null, true);
+    else scr.text(x, ty + 2, clip(a.detail, w), GREY);
+    drawMeter(scr, x, ty + 3, a, cfg, 4, false);
     return;
   }
   const label = STATE_LABELS[a.state];
   const n = scr.text(x, ty + 1, `● ${label}`, color, null, a.needsYou);
   if (a.detail) scr.text(x + n + 1, ty + 1, clip(a.detail, w - n - 1), GREY);
   let extra = a.state === 'done' ? `finished ${ago(a.since)} ago` : `for ${ago(a.since)}`;
-  if (a.mood === 'dizzy') extra += ' · dizzy';
+  if (a.mood === 'dizzy' && !a.looping) extra += ' · dizzy';
   else if (a.mood === 'sweat') extra += ' · sweating';
-  const m = scr.text(x, ty + 2, clip(extra, w), GREY);
-  if (a.conflicts?.length && m + 7 < w) scr.text(x + m + 1, ty + 2, '! shared', '#ff6b6b', null, true);
+  let m = scr.text(x, ty + 2, clip(extra, w), GREY);
+  if (a.looping && m + 10 <= w) m += 1 + scr.text(x + m + 1, ty + 2, '↻ looping', LOOP, null, true);
+  if (a.conflicts?.length && m + 9 <= w) scr.text(x + m + 1, ty + 2, '! shared', RED, null, true);
+  // Fourth row: context meter, then the history strip (or output tokens).
+  const mw = drawMeter(scr, x, ty + 3, a, cfg);
+  const rest = w - 14;
+  if (ui.history) drawStrip(scr, x + 14, ty + 3, a, rest, cfg, ui.now || Date.now());
+  else if (a.outTokens) scr.text(x + mw + 1, ty + 3, clip(`· ${tokens(a.outTokens)} out`, w - mw - 1), GREY);
 }
 
 export function drawRoom(scr, agents, ui, lookFor) {
@@ -212,6 +248,7 @@ function emptyRoom(scr, ui) {
 export function drawList(scr, agents, ui, lookFor) {
   header(scr, agents, ui);
   if (!agents.length) return emptyRoom(scr, ui);
+  const cfg = ui.cfg || DEFAULTS;
   const per = 2;
   const fit = Math.max(1, Math.floor((scr.rows - 4) / per));
   if (ui.sel < ui.scroll) ui.scroll = ui.sel;
@@ -235,9 +272,22 @@ export function drawList(scr, agents, ui, lookFor) {
     scr.text(bx + badge.length + 1, y, clip(a.detail, scr.cols - bx - badge.length - 2), GREY);
     let sub = a.state === 'done' ? `finished ${ago(a.since)} ago` : `for ${ago(a.since)}`;
     if (a.project && !a.isSub) sub = `${a.project.replace(process.env.HOME || '~', '~')} · ${sub}`;
-    if (a.mood) sub += a.mood === 'dizzy' ? ' · dizzy' : ' · sweating';
-    const n = scr.text(x, y + 1, clip(sub, scr.cols - x - 12), GREY);
-    if (a.conflicts?.length) scr.text(x + n + 1, y + 1, `! shares ${a.conflicts[0].file.split('/').pop()}`, '#ff6b6b', null, true);
+    if (a.runMs) sub += ` · up ${ago(a.runMs)}`;
+    if (a.outTokens) sub += ` · ${tokens(a.outTokens)} out`;
+    if (a.mood && !a.looping) sub += a.mood === 'dizzy' ? ' · dizzy' : ' · sweating';
+    // Right side of the second row: context meter and history strip, aligned in columns.
+    const stripW = ui.history && scr.cols >= 70 ? 10 : 0;
+    const mx = scr.cols - 1 - (stripW ? stripW + 1 : 0) - 13;
+    const room = mx > x + 20;
+    let n = scr.text(x, y + 1, clip(sub, (room ? mx - 1 : scr.cols - 1) - x - (a.looping ? 10 : 0)), GREY);
+    if (a.looping) n += 1 + scr.text(x + n + 1, y + 1, '↻ looping', LOOP, null, true);
+    if (a.conflicts?.length) {
+      const msg = `! shares ${a.conflicts[0].file.split('/').pop()}`;
+      scr.text(x + n + 1, y + 1, clip(msg, (room ? mx - 1 : scr.cols - 1) - x - n - 1), RED, null, true);
+    }
+    if (!room) return;
+    drawMeter(scr, mx, y + 1, a, cfg);
+    if (stripW) drawStrip(scr, scr.cols - 1 - stripW, y + 1, a, stripW, cfg, ui.now || Date.now());
   });
   footer(scr, ui, agents);
 }

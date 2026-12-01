@@ -19,6 +19,60 @@ const FIRST_READ = 256 * 1024;
 export const NEEDS_YOU = new Set(['approval', 'asking']);
 export const ACTIVE = new Set(['typing', 'reading', 'running', 'thinking', 'delegating']);
 
+// Context window size for a model. Per-model overrides match by substring; a "[1m]"
+// model or usage past the default limit means the 1M window.
+export function contextLimit(model, maxUsed, cfg) {
+  const m = String(model || '');
+  const over = cfg.contextLimits || {};
+  if (over[m]) return over[m];
+  for (const [k, v] of Object.entries(over)) if (k && m.includes(k)) return v;
+  if (m.includes('[1m]') || maxUsed > cfg.contextLimit) return Math.max(cfg.contextLimitLarge, maxUsed);
+  return cfg.contextLimit;
+}
+
+// Loop signature for a tool call: Bash keys on the command only, so a changed description
+// does not hide a repeat.
+export function callSig(name, input) {
+  if (name === 'Bash') return `Bash:${input?.command ?? ''}`;
+  return `${name}:${JSON.stringify(input ?? {})}`;
+}
+
+// Splits the last spanMs into n buckets and returns the dominant state of each (null = no data).
+export function historyBuckets(hist, now, spanMs, n) {
+  const out = new Array(n).fill(null);
+  if (!hist?.length || n <= 0) return out;
+  const w = spanMs / n;
+  const start = now - spanMs;
+  for (let b = 0; b < n; b++) {
+    const b0 = start + b * w;
+    const b1 = b0 + w;
+    const tally = {};
+    for (let i = 0; i < hist.length; i++) {
+      const s0 = Math.max(hist[i].at, b0);
+      const s1 = Math.min(i + 1 < hist.length ? hist[i + 1].at : now, b1);
+      if (s1 > s0) tally[hist[i].state] = (tally[hist[i].state] || 0) + s1 - s0;
+    }
+    let best = null;
+    for (const [st, t] of Object.entries(tally)) if (!best || t > tally[best]) best = st;
+    out[b] = best;
+  }
+  return out;
+}
+
+// Header / status-line tallies over main sessions.
+export function counts(agents) {
+  const c = { working: 0, needs: 0, done: 0, asleep: 0, looping: 0 };
+  for (const a of agents) {
+    if (a.isSub) continue;
+    if (a.looping) c.looping++;
+    if (a.needsYou) c.needs++;
+    else if (a.state === 'done') c.done++;
+    else if (a.state === 'sleeping' || a.state === 'idle') c.asleep++;
+    else c.working++;
+  }
+  return c;
+}
+
 function readdir(p) {
   try { return fs.readdirSync(p); } catch { return []; }
 }
@@ -26,6 +80,7 @@ function stat(p) {
   try { return fs.statSync(p); } catch { return null; }
 }
 const base = (p) => (p ? path.basename(p) : '');
+const clipStr = (t, n) => (t.length > n ? t.slice(0, n - 1) + '…' : t);
 
 function textOf(content) {
   if (typeof content === 'string') return content;
@@ -63,6 +118,48 @@ class Session {
     this.failStreak = 0;
     this.files = new Map();
     this.agentDescs = new Map();
+    // Phase 2: tokens, running time, loop detection.
+    this.model = '';
+    this.ctx = 0;
+    this.maxCtx = 0;
+    this.outTokens = 0;
+    this.msgId = '';
+    this.msgOut = 0;
+    this.firstTs = 0;
+    this.loopSig = '';
+    this.loopName = '';
+    this.loopInput = null;
+    this.loopCount = 0;
+    this.loopFails = 0;
+  }
+
+  usage(msg) {
+    const u = msg.usage;
+    if (!u || msg.model === '<synthetic>') return;
+    const ctx = (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0);
+    if (ctx > 0) {
+      this.ctx = ctx;
+      this.maxCtx = Math.max(this.maxCtx, ctx);
+      if (msg.model) this.model = msg.model;
+    }
+    // One message is split over several lines that repeat the same usage: count it once.
+    const out = u.output_tokens || 0;
+    if (msg.id && msg.id === this.msgId) this.outTokens += out - this.msgOut;
+    else this.outTokens += out;
+    this.msgId = msg.id || '';
+    this.msgOut = out;
+  }
+
+  track(name, input) {
+    const sig = callSig(name, input);
+    if (sig === this.loopSig) this.loopCount++;
+    else Object.assign(this, { loopSig: sig, loopName: name, loopInput: input, loopCount: 1, loopFails: 0 });
+  }
+
+  resetLoop() {
+    this.loopSig = '';
+    this.loopCount = 0;
+    this.loopFails = 0;
   }
 
   update(st) {
@@ -111,12 +208,16 @@ class Session {
     if (e.type === 'ai-title' && e.aiTitle) this.title = e.aiTitle;
     else if (e.type === 'custom-title' && e.customTitle) this.customTitle = e.customTitle;
     else if (e.type === 'summary' && e.summary && !this.title) this.title = e.summary;
-    const ts = (e.timestamp && Date.parse(e.timestamp)) || Date.now();
+    const parsed = e.timestamp && Date.parse(e.timestamp);
+    if (parsed && (!this.firstTs || parsed < this.firstTs)) this.firstTs = parsed;
+    const ts = parsed || Date.now();
     if (e.type === 'assistant' && e.message) {
+      this.usage(e.message);
       const content = Array.isArray(e.message.content) ? e.message.content : [];
       for (const c of content) {
         if (c?.type !== 'tool_use') continue;
         this.open.set(c.id, { name: c.name, input: c.input || {}, at: ts });
+        this.track(c.name, c.input || {});
         const fp = c.input?.file_path || c.input?.notebook_path;
         if (EDIT_TOOLS.has(c.name) && fp) this.files.set(fp, ts);
         if ((c.name === 'Agent' || c.name === 'Task') && c.input?.prompt) {
@@ -127,6 +228,7 @@ class Session {
         this.last = 'done';
         this.doneAt = ts;
         this.open.clear();
+        this.resetLoop();
       } else {
         this.last = 'thinking';
       }
@@ -138,12 +240,15 @@ class Session {
       for (const c of content) {
         if (c?.type !== 'tool_result') continue;
         sawResult = true;
+        const call = this.open.get(c.tool_use_id);
         this.open.delete(c.tool_use_id);
         const text = textOf(c.content);
         if (/interrupted by user|doesn't want to proceed/i.test(text)) {
           this.last = 'idle';
+          this.resetLoop();
           continue;
         }
+        if (c.is_error && call && callSig(call.name, call.input) === this.loopSig) this.loopFails++;
         this.failStreak = c.is_error ? this.failStreak + 1 : 0;
         this.last = 'thinking';
       }
@@ -157,6 +262,7 @@ class Session {
   onPrompt(text) {
     if (!this.prompt) this.prompt = text;
     this.open.clear();
+    this.resetLoop();
     if (/^\[Request interrupted/.test(text) || text.startsWith('<local-command-stdout>')) {
       if (this.last !== 'done') this.last = 'idle';
       return;
@@ -175,6 +281,7 @@ export class Tracker {
     this.evPartial = Buffer.alloc(0);
     this.hook = new Map();
     this.changed = new Map();
+    this.history = new Map();
   }
 
   poll(now = Date.now()) {
@@ -297,9 +404,11 @@ export class Tracker {
     const projectKey = (parent || s).cwd || (parent || s).projectDir;
     const window = cfg.conflictWindowMin * 60000;
     const files = [...s.files].filter(([, t]) => now - t < window).map(([f]) => f);
+    const looping = this.isLooping(s);
     let mood = null;
-    if (s.failStreak >= cfg.moodDizzyAfter) mood = 'dizzy';
+    if (looping || s.failStreak >= cfg.moodDizzyAfter) mood = 'dizzy';
     else if (s.failStreak >= cfg.moodSweatAfter) mood = 'sweat';
+    const ctxLimit = contextLimit(s.model, s.maxCtx, cfg);
     return {
       key: s.file,
       id: s.id,
@@ -320,7 +429,36 @@ export class Tracker {
       needsYou: NEEDS_YOU.has(state),
       conflicts: [],
       hooked: !!this.hook.get(s.id),
+      looping,
+      loopCount: looping ? s.loopCount : 0,
+      loopWhat: looping ? clipStr(`${s.loopName}: ${toolDetail(s.loopName, s.loopInput) || ''}`.replace(/: $/, ''), 80) : '',
+      model: s.model,
+      ctxUsed: s.ctx,
+      ctxLimit,
+      ctxPct: s.ctx ? Math.min(100, Math.round((s.ctx / ctxLimit) * 100)) : null,
+      outTokens: s.outTokens,
+      startedAt: s.firstTs || 0,
+      runMs: s.firstTs ? Math.max(0, now - s.firstTs) : 0,
     };
+  }
+
+  isLooping(s) {
+    const cfg = this.cfg;
+    if (!s.loopCount || (cfg.loopExemptTools || []).includes(s.loopName)) return false;
+    if (s.loopCount >= cfg.loopRepeatAfter) return true;
+    return s.loopName === 'Bash' && s.loopFails >= cfg.loopFailRepeatAfter;
+  }
+
+  // Keeps the recent state changes of a session for the history strip.
+  record(v, now) {
+    const span = this.cfg.historyMinutes * 60000;
+    let h = this.history.get(v.key);
+    if (!h) this.history.set(v.key, (h = [{ state: v.state, at: this.changed.get(v.key).at }]));
+    else if (h[h.length - 1].state !== v.state) h.push({ state: v.state, at: now });
+    // Drop entries that ended before the window, keeping the one that spans its start.
+    while (h.length > 1 && h[1].at <= now - span) h.shift();
+    if (h.length > this.cfg.historyMax) h.splice(0, h.length - this.cfg.historyMax);
+    return h.slice();
   }
 
   derive(now = Date.now()) {
@@ -341,7 +479,10 @@ export class Tracker {
         this.changed.set(v.key, { state: v.state, at });
       }
       v.since = Math.max(0, now - this.changed.get(v.key).at);
+      v.history = this.record(v, now);
     }
+    const live = new Set(views.map((v) => v.key));
+    for (const k of this.history.keys()) if (!live.has(k)) { this.history.delete(k); this.changed.delete(k); }
     return arrange(views);
   }
 }
