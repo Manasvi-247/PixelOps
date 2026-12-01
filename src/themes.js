@@ -220,6 +220,12 @@ export const THEMES = {
     bg: null,
     accent: '#ff8fc0',
     decor: ['window', 'plant', 'clock', 'bookshelf'],
+    room: { wall: '#e6d3b8', trim: '#a88462', side: '#8c6e52', plate: '#ff8fc0', hall: null },
+    map: {
+      wood: ['#d29a62', '#c48c55', '#a8743f'], tile: ['#e4dfd3', '#cfc9bb'], carpet: ['#5b80c9', '#5175bd', '#3f5f9e'],
+      hall: ['#ece6da', '#4a4552'], wall: '#efe4d2', wallCap: '#6e5a48', wallBase: '#b49c80', wallSide: '#8c7764',
+      desk: ['#ece6dc', '#b8ae9e'], sofa: ['#e0645c', '#b8433d'], table: ['#b07444', '#8a5530'], mat: '#ffd23f', door: '#9a6638', outside: '#2a2530',
+    },
   },
   cafe: {
     name: 'cafe', label: 'Café',
@@ -227,6 +233,12 @@ export const THEMES = {
     bg: cafeBg, base: '#3d2a21', bar: '#2a1c15', accent: '#ffb86b', text: '#f6eadb',
     ink: { [GREY]: '#bfa58e', [DIM]: '#6a5040' },
     decor: ['pendant', 'menu', 'pendant', 'coffee', 'cake', 'plant', 'plant'],
+    room: { wall: '#a8683e', trim: '#5c3a22', side: '#6e4428', plate: '#ffb86b', hall: '#241812' },
+    map: {
+      wood: ['#9a6640', '#8a5a36', '#6e4428'], tile: ['#f0e2c8', '#d9c4a0'], carpet: ['#5a8a5e', '#4f7d53', '#3d6340'],
+      hall: ['#f0e2c8', '#5c3a22'], wall: '#b8704a', wallCap: '#3d2a21', wallBase: '#7a4a2a', wallSide: '#5c3a22',
+      desk: ['#5c3a22', '#3d2614'], sofa: ['#8a5a3a', '#6a3f26'], table: ['#6e4428', '#4a2c18'], mat: '#ffb86b', door: '#5c3a22', outside: '#1c120d',
+    },
   },
   space: {
     name: 'space', label: 'Space station',
@@ -234,6 +246,12 @@ export const THEMES = {
     bg: spaceBg, base: '#0d1028', bar: '#070917', accent: '#7ad7ff', text: '#e6ecff',
     ink: { [GREY]: '#8e97c4', [DIM]: '#3a4270' },
     decor: ['planet', 'rocket', 'moon'],
+    room: { wall: '#7d879c', trim: '#4f5668', side: '#5d6578', plate: '#7ad7ff', hall: '#05060f' },
+    map: {
+      wood: ['#5a6378', '#4f586c', '#3a4152'], tile: ['#6a7488', '#5d6679'], carpet: ['#5a3f8a', '#4f367c', '#3a2760'],
+      hall: ['#7d879c', '#3a4152'], wall: '#3a4260', wallCap: '#1a1e33', wallBase: '#59628a', wallSide: '#2a3048',
+      desk: ['#b8c2d6', '#7d879c'], sofa: ['#3fb8c4', '#2a8a94'], table: ['#9aa3b2', '#6b7282'], mat: '#7ad7ff', door: '#59628a', outside: '#0d1028',
+    },
   },
   night: {
     name: 'night', label: 'Night shift',
@@ -241,6 +259,12 @@ export const THEMES = {
     bg: nightBg, base: '#181f3d', bar: '#0f142b', accent: '#9fb4ff', text: '#dfe6ff',
     ink: { [GREY]: '#8e9ac4', [DIM]: '#3a4470' },
     decor: ['moonWindow', 'floorLamp', 'plant', 'moonWindow', 'plant'],
+    room: { wall: '#4a5788', trim: '#2a3260', side: '#38426e', plate: '#9fb4ff', hall: '#0a0e20' },
+    map: {
+      wood: ['#6a5266', '#5e485a', '#4a3848'], tile: ['#4a5070', '#3f4562'], carpet: ['#33467e', '#2c3d70', '#223058'],
+      hall: ['#4a5070', '#232842'], wall: '#323c6e', wallCap: '#141a36', wallBase: '#28305a', wallSide: '#1f2650',
+      desk: ['#a88a70', '#7a5e4a'], sofa: ['#9a5a8a', '#7a4070'], table: ['#6a4c3e', '#4a3328'], mat: '#ffe08a', door: '#4a3328', outside: '#0a0e20',
+    },
   },
 };
 
@@ -281,9 +305,15 @@ function fits(busy, x, y, w, h) {
 
 // Finds a spot for each decoration, preferring the right and top of the free space.
 // Returns [{ name, x, y }] in cells; deterministic for a given layout.
-export function placeDecor(names, cols, rows, blocks, blockH, keep = null) {
+// `area` ({ x0, y0, x1, y1 } in cells) keeps every decoration inside it (a room's floor).
+export function placeDecor(names, cols, rows, blocks, blockH, keep = null, area = null) {
   const { busy, mark } = occupancy(cols, rows, blocks, blockH);
   if (keep) mark(keep.x0, keep.y0, keep.x1, keep.y1);
+  if (area) {
+    for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+      if (x < area.x0 || x > area.x1 || y < area.y0 || y > area.y1) busy[y][x] = true;
+    }
+  }
   const out = [];
   for (const name of names) {
     const d = DECOR[name];
@@ -291,12 +321,12 @@ export function placeDecor(names, cols, rows, blocks, blockH, keep = null) {
     const w = d.w + 2;
     const h = Math.ceil((d.h + 2) / 2);
     let ys = [];
-    for (let y = 2; y + h <= rows - 2; y++) ys.push(y);
+    for (let y = area ? area.y0 : 2; y + h <= rows - 2; y++) ys.push(y);
     if (d.at === 'ceil') ys = ys.slice(0, 1);
     if (d.at === 'floor') ys.reverse();
     let spot = null;
     for (const y of ys) {
-      for (let x = cols - w - 1; x >= 1 && !spot; x--) if (fits(busy, x - 1, y, w + 2, h)) spot = { name, x, y };
+      for (let x = cols - w - 1; x >= 1 && !spot; x--) if (fits(busy, x - 1, y, w + 2, h) || (area && fits(busy, x, y, w, h))) spot = { name, x, y };
       if (spot) break;
     }
     if (!spot) continue;
@@ -326,15 +356,18 @@ export function drawDecor(scr, spots, frame) {
 
 // Fills every empty pixel with the theme's background (no-op for office), so it
 // can run after the room is drawn. The top and bottom rows get a solid bar.
-export function paintBackground(scr, theme, frame) {
+// `outside(x, y)` (optional) marks cells between rooms, which get the theme's hall colour.
+export function paintBackground(scr, theme, frame, outside = null) {
   if (!theme.bg) return;
+  const hall = theme.room?.hall;
   for (let y = 0; y < scr.rows; y++) {
     const bar = y === 0 || y === scr.rows - 1;
     for (let x = 0; x < scr.cols; x++) {
       const c = scr.cell(x, y);
       if (c.ch !== null) continue;
-      if (!c.t) c.t = bar ? theme.bar : theme.bg(x, y * 2, frame);
-      if (!c.b) c.b = bar ? theme.bar : theme.bg(x, y * 2 + 1, frame);
+      const out = !bar && hall && outside?.(x, y);
+      if (!c.t) c.t = bar ? theme.bar : out ? hall : theme.bg(x, y * 2, frame);
+      if (!c.b) c.b = bar ? theme.bar : out ? hall : theme.bg(x, y * 2 + 1, frame);
     }
   }
 }

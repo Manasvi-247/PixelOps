@@ -1,13 +1,13 @@
 // Terminal drawing: a cell buffer that holds half-block pixels and text, plus the
 // room, list, dress-up and recap views.
 
-import { Canvas, drawAgent, drawMini, drawFaceIcon, TILE_W, TILE_H, MINI_W } from './sprites.js';
+import { Canvas, drawAgent, drawMini, drawFaceIcon, drawCompact, drawCompactMini, TILE_W, TILE_H, MINI_W, SMALL_W, SMALL_H, SMALL_MINI_W } from './sprites.js';
 import { hexToRgb, STATE_COLORS, STATE_LABELS } from './palette.js';
 import { SLOTS, lockedAt, encodeLook } from './looks.js';
 import { counts, historyBuckets } from './sessions.js';
 import { DEFAULTS } from './config.js';
 import { getTheme, paintBackground, placeDecor, drawDecor, finishText } from './themes.js';
-import { petLanes, petWorld, drawPets } from './pets.js';
+import { petLanes, petWorld, drawPets, PET_W, PET_H } from './pets.js';
 
 const RESET = '\x1b[0m';
 
@@ -134,7 +134,7 @@ function drawStrip(scr, x, y, a, n, cfg, now) {
   return n;
 }
 
-function header(scr, agents, ui) {
+export function header(scr, agents, ui) {
   const c = counts(agents);
   let x = scr.text(0, 0, ' PixelOps ', DARK, getTheme(ui.theme).accent, true) + 1;
   x += scr.text(x, 0, `● ${c.working} working`, STATE_COLORS.typing) + 2;
@@ -146,46 +146,142 @@ function header(scr, agents, ui) {
   if (x + right.length + 1 < scr.cols) scr.text(scr.cols - right.length - 1, 0, right, GREY);
 }
 
-function footer(scr, ui, agents) {
+export const NEXT_VIEW = { room: 'map', map: 'list', list: 'room' };
+
+export function conflictLine(agents) {
   const conflicts = [];
   for (const a of agents) for (const k of a.conflicts || []) if (a.name < k.with) conflicts.push(`${a.name} and ${k.with} are both editing ${k.file.split('/').pop()}`);
-  if (conflicts.length) scr.text(1, scr.rows - 2, clip(`! ${[...new Set(conflicts)].join('  ·  ')}`, scr.cols - 2), RED, null, true);
-  const keys = `←→↑↓ select   enter jump   d dress up   v ${ui.view === 'room' ? 'list' : 'room'}   c settings   T theme   r recap   n notify ${ui.notify ? 'on' : 'off'}   q quit`;
+  return conflicts.length ? `! ${[...new Set(conflicts)].join('  ·  ')}` : '';
+}
+
+export function footer(scr, ui, agents) {
+  const conflicts = conflictLine(agents);
+  if (conflicts) scr.text(1, scr.rows - 2, clip(conflicts, scr.cols - 2), RED, null, true);
+  const view = ui.view === 'map' || ui.view === 'list' ? ui.view : 'room';
+  const keys = `←→↑↓ select   enter jump   d dress up   v ${NEXT_VIEW[view]}   +/- zoom   c settings   T theme   r recap   n notify ${ui.notify ? 'on' : 'off'}   q quit`;
   scr.text(1, scr.rows - 1, clip(ui.flash || keys, scr.cols - 2), ui.flash ? YELLOW : GREY);
 }
 
 // ---------------------------------------------------------------- room view
 
-const TEXT_ROWS = 4;
-const BLOCK_H = TILE_H / 2 + TEXT_ROWS + 1;
+// Tile sizes: normal is the full desk, small a compact sprite with two text rows.
+export const SIZES = {
+  normal: { name: 'normal', w: TILE_W, mw: MINI_W, h: TILE_H, text: 4 },
+  small: { name: 'small', w: SMALL_W, mw: SMALL_MINI_W, h: SMALL_H, text: 2 },
+};
+export const sizeOf = (name) => SIZES[name] || SIZES.normal;
+export const blockHeight = (sz) => sz.h / 2 + sz.text + 1;
 
-export function layoutRoom(agents, cols) {
+// Flows tiles left to right from x0, wrapping before `right`.
+function flow(entries, x0, right, sz) {
   const rows = [];
   let cur = [];
-  let x = 1;
-  agents.forEach((a, i) => {
-    const w = a.isSub ? MINI_W : TILE_W;
-    if (cur.length && x + w > cols) { rows.push(cur); cur = []; x = 1; }
+  let x = x0;
+  for (const { a, i } of entries) {
+    const w = a.isSub ? sz.mw : sz.w;
+    if (cur.length && x + w > right) { rows.push(cur); cur = []; x = x0; }
     cur.push({ a, i, x, w });
     x += w + 2;
-  });
+  }
   if (cur.length) rows.push(cur);
   return rows;
 }
 
-function drawTile(scr, it, top, ui, lookFor) {
+export function layoutRoom(agents, cols, size) {
+  return flow(agents.map((a, i) => ({ a, i })), 1, cols, sizeOf(size));
+}
+
+// The room an agent works in: its git repo (or project folder). Subagents follow their parent.
+export const roomKey = (a) => a.repo || a.projectKey || '';
+
+export function roomName(key, cfg = DEFAULTS) {
+  const names = cfg.roomNames || {};
+  const base = String(key).split(/[\\/]/).filter(Boolean).pop() || 'room';
+  return names[key] || names[base] || base;
+}
+
+// Groups agents into rooms in order of first appearance: [{ key, name, entries: [{ a, i }] }].
+export function groupRooms(agents, cfg = DEFAULTS) {
+  if (cfg.roomsBy === 'none') return [{ key: '', name: null, entries: agents.map((a, i) => ({ a, i })) }];
+  const rooms = new Map();
+  const parentRoom = new Map();
+  agents.forEach((a, i) => {
+    const key = a.isSub && parentRoom.has(a.parentKey) ? parentRoom.get(a.parentKey) : roomKey(a);
+    if (!a.isSub) parentRoom.set(a.key, key);
+    if (!rooms.has(key)) rooms.set(key, { key, name: roomName(key, cfg), entries: [] });
+    rooms.get(key).entries.push({ a, i });
+  });
+  return [...rooms.values()];
+}
+
+// Rooms as framed panels that flow left to right and wrap into shelves. Coordinates are
+// virtual cells: y 0 is the first shelf. Each room is { x, y, w, h, name, rows }, and
+// items are every tile with its block's `top`. minH stretches the shelves to fill a screen.
+export function layoutRooms(agents, cols, opts = {}) {
+  const cfg = opts.cfg || DEFAULTS;
+  const sz = sizeOf(opts.size);
+  const bh = blockHeight(sz);
+  const groups = groupRooms(agents, { ...cfg, roomsBy: 'project' });
+  const natural = (g) => Math.max(g.entries.reduce((s, { a }) => s + (a.isSub ? sz.mw : sz.w) + 2, 0) + 2, g.name.length + 8);
+  const shelves = [];
+  let cur = null;
+  for (const g of groups) {
+    const w = Math.min(cols, natural(g));
+    if (!cur || cur.used + w > cols) shelves.push((cur = { used: 0, rooms: [] }));
+    cur.rooms.push({ g, w });
+    cur.used += w;
+  }
+  const rooms = [];
+  const items = [];
+  let y = 0;
+  shelves.forEach((s) => {
+    // Share the spare width out so each shelf spans the screen.
+    const spare = cols - s.used;
+    let x = 0;
+    const built = s.rooms.map(({ g, w }, k) => {
+      const rw = w + Math.floor(spare / s.rooms.length) + (k < spare % s.rooms.length ? 1 : 0);
+      const rows = flow(g.entries, x + 2, x + rw - 2, sz);
+      const room = { key: g.key, name: g.name, x, y, w: rw, h: rows.length * bh + 2, rows, shelf: shelves.indexOf(s) };
+      x += rw;
+      return room;
+    });
+    s.h = Math.max(...built.map((r) => r.h));
+    for (const r of built) r.h = s.h;
+    rooms.push(...built);
+    y += s.h;
+  });
+  // Spare rows go to the last shelf so pets get a floor to walk on.
+  const extra = (opts.minH || 0) - y;
+  if (extra > 0 && rooms.length) {
+    const last = rooms[rooms.length - 1].shelf;
+    for (const r of rooms) if (r.shelf === last) r.h += extra;
+    y += extra;
+  }
+  for (const r of rooms) {
+    r.rows.forEach((row, k) => {
+      const top = r.y + 1 + k * bh;
+      for (const it of row) items.push({ ...it, top, room: r });
+    });
+  }
+  return { rooms, items, height: y, bh, sz };
+}
+
+function drawTile(scr, it, top, ui, lookFor, sz = SIZES.normal) {
   const { a, x, w } = it;
   const cfg = ui.cfg || DEFAULTS;
-  const cv = new Canvas(w, TILE_H);
+  const cv = new Canvas(w, sz.h);
   const anim = { ...a, frame: ui.frame, desk: getTheme(ui.theme).desk };
-  if (a.isSub) drawMini(cv, lookFor(a), anim); else drawAgent(cv, lookFor(a), anim);
+  if (sz.name === 'small') {
+    if (a.isSub) drawCompactMini(cv, lookFor(a), anim); else drawCompact(cv, lookFor(a), anim);
+  } else if (a.isSub) drawMini(cv, lookFor(a), anim); else drawAgent(cv, lookFor(a), anim);
   scr.blit(cv, x, top);
-  const ty = top + TILE_H / 2;
+  const ty = top + sz.h / 2;
   const selected = it.i === ui.sel;
   const color = STATE_COLORS[a.state] || GREY;
   const name = clip(a.name, w - 1);
   if (selected) { scr.fill(x, ty, w, color); scr.text(x, ty, '▸' + name, DARK, color, true); }
   else scr.text(x, ty, name, null, null, true);
+  if (sz.name === 'small') return smallStatus(scr, x, ty + 1, w, a, cfg);
   if (a.isSub) {
     scr.text(x, ty + 1, clip(STATE_LABELS[a.state], w), color);
     if (a.looping) scr.text(x, ty + 2, '↻ looping', LOOP, null, true);
@@ -209,12 +305,47 @@ function drawTile(scr, it, top, ui, lookFor) {
   else if (a.outTokens) scr.text(x + mw + 1, ty + 3, clip(`· ${tokens(a.outTokens)} out`, w - mw - 1), GREY);
 }
 
+// Short state words for the small size, so a label and a 3-cell meter fit in 14 columns.
+export const SHORT_LABELS = {
+  typing: 'typing', reading: 'reading', running: 'running', thinking: 'thinking', delegating: 'helpers',
+  asking: 'question', approval: 'approve!', done: 'done', idle: 'idle', sleeping: 'asleep',
+};
+
+// Second row in the small size: "● typing ▰▰▱", or the loop / shared warning.
+function smallStatus(scr, x, y, w, a, cfg) {
+  const color = STATE_COLORS[a.state] || GREY;
+  const cells = (n) => {
+    const k = a.ctxPct == null ? 0 : Math.max(0, Math.min(n, Math.round((a.ctxPct / 100) * n)));
+    return '▰'.repeat(k) + '▱'.repeat(n - k);
+  };
+  if (a.isSub) {
+    scr.text(x, y, '●', a.looping ? LOOP : color);
+    scr.text(x + 2, y, cells(Math.min(3, w - 2)), a.ctxPct == null ? GREY : ctxColor(a.ctxPct, cfg));
+    return;
+  }
+  // The sprite already shows a shared file with a red bubble, so the row keeps the state.
+  let label = `● ${SHORT_LABELS[a.state] || a.state}`;
+  let c = color;
+  if (a.looping) { label = '↻ looping'; c = LOOP; }
+  const n = scr.text(x, y, clip(label, w - 4), c, null, a.needsYou || a.looping);
+  const m = Math.min(3, w - n - 1);
+  if (m > 0) scr.text(x + w - m, y, cells(m), a.ctxPct == null ? GREY : ctxColor(a.ctxPct, cfg));
+}
+
 export function drawRoom(scr, agents, ui, lookFor) {
   header(scr, agents, ui);
   if (!agents.length) { emptyRoom(scr, ui); return decorateRoom(scr, agents, ui, []); }
-  const rows = layoutRoom(agents, scr.cols);
+  if ((ui.cfg || DEFAULTS).roomsBy === 'none') return drawGrid(scr, agents, ui, lookFor);
+  drawRooms(scr, agents, ui, lookFor);
+}
+
+// roomsBy 'none': the classic single grid of desks.
+function drawGrid(scr, agents, ui, lookFor) {
+  const sz = sizeOf(ui.size);
+  const bh = blockHeight(sz);
+  const rows = layoutRoom(agents, scr.cols, sz.name);
   const avail = scr.rows - 4;
-  const fit = Math.max(1, Math.floor(avail / BLOCK_H));
+  const fit = Math.max(1, Math.floor(avail / bh));
   const selRow = rows.findIndex((r) => r.some((it) => it.i === ui.sel));
   if (selRow >= 0) {
     if (selRow < ui.scroll) ui.scroll = selRow;
@@ -222,27 +353,165 @@ export function drawRoom(scr, agents, ui, lookFor) {
   }
   ui.scroll = Math.max(0, Math.min(ui.scroll, Math.max(0, rows.length - fit)));
   rows.slice(ui.scroll, ui.scroll + fit).forEach((row, r) => {
-    const top = 2 + r * BLOCK_H;
+    const top = 2 + r * bh;
     row.forEach((it, j) => {
-      drawTile(scr, it, top, ui, lookFor);
+      drawTile(scr, it, top, ui, lookFor, sz);
       const next = row[j + 1];
-      if (next?.a.isSub) scr.text(it.x + it.w, top + 10, '┄┄', GREY);
+      if (next?.a.isSub) scr.text(it.x + it.w, top + sz.h / 2 - 3, '┄┄', GREY);
     });
   });
   const hidden = rows.length - fit - ui.scroll;
   if (hidden > 0) scr.text(scr.cols - 14, scr.rows - 2, `↓ ${hidden} more row${hidden > 1 ? 's' : ''}`, GREY);
   footer(scr, ui, agents);
-  decorateRoom(scr, agents, ui, rows.slice(ui.scroll, ui.scroll + fit));
+  decorateRoom(scr, agents, ui, rows.slice(ui.scroll, ui.scroll + fit), sz);
+}
+
+// Every tile with its screen position for the current layout (arrow-key navigation).
+export function roomItems(agents, cols, rows, ui) {
+  const cfg = ui.cfg || DEFAULTS;
+  const sz = sizeOf(ui.size);
+  if (cfg.roomsBy === 'none') {
+    const bh = blockHeight(sz);
+    return layoutRoom(agents, cols, sz.name).flatMap((row, r) => row.map((it) => ({ ...it, top: r * bh })));
+  }
+  return layoutRooms(agents, cols, { cfg, size: sz.name, minH: rows - 3 }).items;
+}
+
+// Framed rooms grouped by project, scrolled so the selected agent stays visible.
+function drawRooms(scr, agents, ui, lookFor) {
+  const cfg = ui.cfg || DEFAULTS;
+  const theme = getTheme(ui.theme);
+  const viewH = scr.rows - 3;
+  const L = layoutRooms(agents, scr.cols, { cfg, size: ui.size, minH: viewH });
+  const { sz, bh } = L;
+  const sel = L.items.find((it) => it.i === ui.sel);
+  if (sel) {
+    if (sel.top - 1 < ui.scroll) ui.scroll = sel.top - 1;
+    if (sel.top + bh + 1 > ui.scroll + viewH) ui.scroll = sel.top + bh + 1 - viewH;
+  }
+  ui.scroll = Math.max(0, Math.min(ui.scroll, L.height - viewH));
+  const y0 = 1;
+  const y1 = scr.rows - 3;
+  const sy = (vy) => vy - ui.scroll + 1;
+  const visible = L.items.filter((it) => sy(it.top) >= y0 && sy(it.top) + bh - 1 <= y1);
+  const rooms = L.rooms.filter((r) => sy(r.y) <= y1 && sy(r.y + r.h - 1) >= y0);
+  for (const it of visible) drawTile(scr, it, sy(it.top), ui, lookFor, sz);
+  for (const it of visible) {
+    const next = L.items[L.items.indexOf(it) + 1];
+    if (next?.a.isSub && next.top === it.top && visible.includes(next)) scr.text(it.x + it.w, sy(it.top) + sz.h / 2 - 3, '┄┄', GREY);
+  }
+  for (const r of rooms) drawRoomFrame(scr, r, sy(r.y), theme, y0, y1);
+  const below = L.items.filter((it) => sy(it.top) + bh - 1 > y1).length;
+  const above = L.items.filter((it) => sy(it.top) < y0).length;
+  if (below) scr.text(scr.cols - 12, scr.rows - 2, `↓ ${below} more`, GREY);
+  else if (above) scr.text(scr.cols - 12, scr.rows - 2, `↑ ${above} more`, GREY);
+  footer(scr, ui, agents);
+  decorateRooms(scr, agents, ui, rooms, visible, sy, L);
+}
+
+// A room's walls: a wall strip with the name plate on top, side walls and a skirting line.
+function drawRoomFrame(scr, r, top, theme, y0, y1) {
+  const pal = theme.room || THEME_ROOM;
+  const put = (x, hy, c) => {
+    const row = hy >> 1;
+    const cell = scr.cell(x, row);
+    if (row < y0 || row > y1 || !cell || cell.ch !== null) return;
+    scr.px(x, hy, c);
+  };
+  const bottom = top + r.h - 1;
+  for (let x = r.x; x < r.x + r.w; x++) {
+    put(x, top * 2, pal.wall);
+    put(x, top * 2 + 1, pal.trim);
+    put(x, bottom * 2, pal.trim);
+  }
+  for (let y = top + 1; y < bottom; y++) {
+    for (const x of [r.x, r.x + r.w - 1]) { put(x, y * 2, pal.side); put(x, y * 2 + 1, pal.side); }
+  }
+  for (const x of [r.x, r.x + r.w - 1]) put(x, bottom * 2 + 1, pal.side);
+  if (top >= y0 && top <= y1 && r.name) scr.text(r.x + 2, top, clip(` ${r.name} `, r.w - 4), DARK, pal.plate, true);
+}
+
+const THEME_ROOM = { wall: '#e6d3b8', trim: '#a88462', side: '#8c6e52', plate: '#ff8fc0', hall: null };
+
+// Decorations and pets inside the visible rooms, then the theme background.
+function decorateRooms(scr, agents, ui, rooms, visible, sy, L) {
+  const theme = getTheme(ui.theme);
+  const { sz, bh } = L;
+  const y0 = 1;
+  const y1 = scr.rows - 3;
+  const blocks = visible.map((it) => ({ top: sy(it.top), items: [it] }));
+  const inner = (r) => ({ x0: r.x + 1, y0: Math.max(y0, sy(r.y) + 1), x1: r.x + r.w - 2, y1: Math.min(y1, sy(r.y + r.h - 1) - 1) });
+  if (ui.decor !== false) {
+    rooms.forEach((r, k) => {
+      const names = theme.decor.slice(k % theme.decor.length).concat(theme.decor.slice(0, k % theme.decor.length));
+      drawDecor(scr, placeDecor(names, scr.cols, scr.rows, blocks, bh, null, inner(r)), ui.frame);
+    });
+  }
+  if (ui.pets) {
+    const lanes = roomLanes(rooms, visible, sy, sz, bh, y0, y1);
+    if (lanes.length) {
+      ui.pets.update(ui.frame, roomPetWorld(lanes, rooms, visible, agents));
+      drawPets(scr, ui.pets, lanes, ui.frame);
+    }
+  }
+  const box = rooms.map((r) => ({ x0: r.x, x1: r.x + r.w - 1, y0: sy(r.y), y1: sy(r.y + r.h - 1) }));
+  paintBackground(scr, theme, ui.frame, (x, y) => !box.some((b) => x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1));
+  finishText(scr, theme);
+}
+
+// Pet lanes inside rooms: in front of each row of desks (normal size only) and along
+// the free floor at the bottom of a room. Keys are unique per room.
+function roomLanes(rooms, visible, sy, sz, bh, y0, y1) {
+  const lanes = [];
+  rooms.forEach((r, k) => {
+    const left = r.x + 1;
+    const right = r.x + r.w - 1 - PET_W;
+    if (right < left) return;
+    const mine = visible.filter((it) => it.room === r);
+    const tops = [...new Set(mine.map((it) => it.top))];
+    if (sz.name !== 'small') {
+      for (const t of tops) {
+        const end = Math.max(...mine.filter((it) => it.top === t).map((it) => it.x + it.w));
+        const x1 = Math.min(right, end - PET_W + 3);
+        if (x1 >= left) lanes.push({ key: `desk:${k}:${t}`, y: sy(t) * 2 + sz.h - 1, top: sy(t) * 2, x0: left, x1, room: k, row: t });
+      }
+    }
+    const lastTop = r.rows.length ? r.y + 1 + (r.rows.length - 1) * bh : r.y;
+    const free = Math.max(sy(lastTop + bh - 1), sy(r.y) + 1, y0) * 2;
+    const y = Math.min(sy(r.y + r.h - 1), y1 + 1) * 2 - 1;
+    if (y - PET_H + 1 >= free && (y >> 1) <= y1) lanes.push({ key: `floor:${k}`, y, top: free, x0: left, x1: right, room: k, floor: true });
+  });
+  return lanes;
+}
+
+// Where pets go: beside agents that need you (in front of their desk, or on their room's floor).
+function roomPetWorld(lanes, rooms, visible, agents) {
+  const floors = lanes.filter((l) => l.floor);
+  const home = (floors[floors.length - 1] || lanes[lanes.length - 1]).key;
+  const targets = [];
+  for (const it of visible) {
+    if (!(it.a.needsYou || it.a.looping) || it.a.isSub) continue;
+    const k = rooms.indexOf(it.room);
+    const desk = lanes.find((l) => l.room === k && l.row === it.top);
+    const floor = floors.find((l) => l.room === k);
+    if (desk) targets.push({ lane: desk.key, x: Math.max(desk.x0, Math.min(desk.x1, it.x - 4)), dir: 1 });
+    else if (floor) targets.push({ lane: floor.key, x: Math.min(floor.x1, Math.max(floor.x0, it.x + it.w - PET_W + 1)), dir: -1 });
+  }
+  const asleep = !agents.length || agents.every((a) => a.state === 'sleeping');
+  const h = lanes.find((l) => l.key === home);
+  const room = floors.length ? Infinity : Math.max(1, Math.floor((h.x1 - h.x0 + PET_W) / (PET_W * 3)));
+  return { lanes, home, targets, asleep, room, petCount: 1 };
 }
 
 // Theme and pets, drawn last: decorations go in free space, the background only
 // fills empty pixels, and pets skip text. `visible` are the tile rows on screen.
-function decorateRoom(scr, agents, ui, visible) {
+function decorateRoom(scr, agents, ui, visible, sz = SIZES.normal) {
   const theme = getTheme(ui.theme);
-  const blocks = visible.map((items, r) => ({ top: 2 + r * BLOCK_H, items }));
+  const bh = blockHeight(sz);
+  const blocks = visible.map((items, r) => ({ top: 2 + r * bh, items }));
   if (!agents.length) blocks.push({ top: Math.max(2, Math.floor((scr.rows - 18) / 2)), items: [{ x: Math.floor((scr.cols - 52) / 2), w: 52 }] });
-  if (ui.decor !== false) drawDecor(scr, placeDecor(theme.decor, scr.cols, scr.rows, blocks, BLOCK_H), ui.frame);
-  const lanes = ui.pets ? petLanes(blocks, scr.cols, scr.rows, BLOCK_H, TILE_H) : [];
+  if (ui.decor !== false) drawDecor(scr, placeDecor(theme.decor, scr.cols, scr.rows, blocks, bh), ui.frame);
+  const lanes = ui.pets ? petLanes(blocks, scr.cols, scr.rows, bh, sz.h) : [];
   if (lanes.length) {
     ui.pets.update(ui.frame, petWorld(blocks, lanes, agents));
     drawPets(scr, ui.pets, lanes, ui.frame);

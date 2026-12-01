@@ -11,7 +11,7 @@ const { THEMES, THEME_NAMES, getTheme, isTheme, nextTheme, placeDecor, occupancy
 const { PetPark, parsePets, petLanes, petWorld, petTop, textRows, stepPet, PET_W, PET_H } = await import('../src/pets.js');
 const { Screen, drawRoom, layoutRoom } = await import('../src/render.js');
 const { TILE_H } = await import('../src/sprites.js');
-const { DEFAULTS } = await import('../src/config.js');
+const { DEFAULTS, legacyPet, resolveConfig } = await import('../src/config.js');
 
 const BLOCK_H = TILE_H / 2 + 5;
 
@@ -82,7 +82,21 @@ test('pet config accepts lists, counts and none', () => {
   assert.deepEqual(parsePets([]), []);
   assert.deepEqual(parsePets(2), ['cat', 'cat']);
   assert.equal(parsePets(['cat', 'cat', 'cat'], 2).length, 2);
-  assert.deepEqual(parsePets(DEFAULTS.pets), ['cat']);
+  assert.equal(DEFAULTS.pet, 'cat');
+});
+
+test('old pets lists become the one pet: their first kind', () => {
+  assert.equal(legacyPet(['dog', 'cat']), 'dog');
+  assert.equal(legacyPet({ count: 3, kinds: ['bunny', 'cat'] }), 'bunny');
+  assert.equal(legacyPet({ count: 0, kinds: ['bunny'] }), 'none');
+  assert.equal(legacyPet('dragon, cat'), 'cat');
+  assert.equal(legacyPet('none'), 'none');
+  assert.equal(legacyPet([]), 'none');
+  assert.equal(legacyPet(2), 'cat');
+  assert.equal(resolveConfig({ pets: ['bunny', 'dog'] }).pet, 'bunny');
+  assert.equal(resolveConfig({ pets: ['bunny'], pet: 'dog' }).pet, 'dog');
+  assert.equal(resolveConfig({ pets: ['bunny'] }, { pet: 'cat' }).pet, 'cat');
+  assert.equal(resolveConfig({}).pet, 'cat');
 });
 
 function room(n, cols, rowsN, needy = []) {

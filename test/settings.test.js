@@ -50,14 +50,14 @@ test('schema entries are well formed and every default is valid', () => {
 });
 
 test('keys added to DEFAULTS later still show up instead of crashing', () => {
-  const extra = { ...DEFAULTS, mood: 'cozy', confetti: true, jump: { ...DEFAULTS.jump, app: 'iterm' }, size: { w: 1 } };
+  const extra = { ...DEFAULTS, mood: 'cozy', confetti: true, jump: { ...DEFAULTS.jump, app: 'iterm' }, gizmo: { w: 1 } };
   const entries = S.allEntries(extra);
   const by = Object.fromEntries(entries.map((e) => [e.key, e]));
   assert.equal(by.mood.type, 'file');
   assert.equal(by.confetti.type, 'bool');
   assert.equal(by['jump.enabled'].type, 'bool');
   assert.equal(by['jump.app'].type, 'file');
-  assert.equal(by['size.w'].group, 'Other');
+  assert.equal(by['gizmo.w'].group, 'Other');
   assert.equal(entries[entries.length - 1].group, 'Other');
 });
 
@@ -149,7 +149,7 @@ test('saving from the editor keeps looks and unknown keys and writes only change
   go('approvalWaitSec'); S.editorKey(ed, '\x1b[C'); S.editorKey(ed, '\x1b[C');
   go('sound.done'); S.editorKey(ed, '\r');
   go('fps'); S.editorKey(ed, 'x'); // back to the default: removed from the file
-  go('view'); S.editorKey(ed, '\x1b[C'); S.editorKey(ed, '\x1b[C'); // cycled back: not dirty
+  go('view'); for (let i = 0; i < 3; i++) S.editorKey(ed, '\x1b[C'); // room, map, list: cycled back, not dirty
   assert.deepEqual([...ed.dirty].sort(), ['approvalWaitSec', 'fps', 'sound.done']);
   saveRaw(S.applyEdits(S.readRawStrict(), S.editedValues(ed)));
   assert.deepEqual(read(), { looks: { '/x': { hair: 'bob' } }, futureKey: { a: 1 }, sleepAfterMin: 10, approvalWaitSec: 8, sound: { done: true } });

@@ -3,7 +3,7 @@
 import { loadConfig, saveRaw } from './config.js';
 import { Tracker, NEEDS_YOU, ACTIVE } from './sessions.js';
 import { Demo, DEMO_LOOKS } from './demo.js';
-import { Screen, drawRoom, drawList, drawDressUp, drawRecap, layoutRoom } from './render.js';
+import { Screen, drawRoom, drawList, drawDressUp, drawRecap, roomItems, NEXT_VIEW } from './render.js';
 import { SLOTS, resolveLook, subagentLook, defaultLook, isUnlocked, lockedAt, encodeLook, decodeLook, findCode, lockedItems } from './looks.js';
 import { copyText, pasteText } from './share.js';
 import { alert } from './notify.js';
@@ -11,9 +11,22 @@ import { hooksInstalled } from './hooks.js';
 import { computeStats, cachedTotalTurns } from './stats.js';
 import { jumpTo } from './jump.js';
 import { getTheme, nextTheme } from './themes.js';
-import { PetPark, parsePets } from './pets.js';
+import { PetPark } from './pets.js';
+import { PET_KINDS } from './config.js';
 import { openEditor, editorKey, editedValues, applyEdits, readRawStrict, sanitize, configFrom, openInBackground, playSound, watchConfig } from './settings.js';
 import { drawSettings } from './settings-view.js';
+import { drawMap } from './map.js';
+
+// Arrow up / down in the room view: the nearest tile in the row above or below.
+export function nextInRoom(items, sel, dir) {
+  const cur = items.find((it) => it.i === sel);
+  if (!cur) return sel;
+  const rows = [...new Set(items.map((it) => it.top))].sort((a, b) => a - b);
+  const r = rows.indexOf(cur.top) + (dir === 'up' ? -1 : 1);
+  if (r < 0 || r >= rows.length) return sel;
+  const target = items.filter((it) => it.top === rows[r]);
+  return target.reduce((b, it) => (Math.abs(it.x - cur.x) < Math.abs(b.x - cur.x) ? it : b)).i;
+}
 
 export function makeLookFor(cfg, demo) {
   const looks = demo ? { ...DEMO_LOOKS, ...cfg.looks } : cfg.looks;
@@ -24,16 +37,60 @@ export function makeLookFor(cfg, demo) {
   };
 }
 
-export function renderFrame(cols, rows, agents, ui, lookFor) {
+// Draws one frame into a fresh Screen (the views, then any modal on top).
+export function frameScreen(cols, rows, agents, ui, lookFor) {
   const scr = new Screen(cols, rows);
   if (ui.mode === 'dress') drawDressUp(scr, ui.dress, ui);
   else {
     if (ui.view === 'list' || cols < 28) drawList(scr, agents, ui, lookFor);
+    else if (ui.view === 'map') drawMap(scr, agents, ui, lookFor);
     else drawRoom(scr, agents, ui, lookFor);
     if (ui.mode === 'recap') drawRecap(scr, ui.stats, ui);
     if (ui.mode === 'settings' && ui.settings) drawSettings(scr, ui.settings, ui);
   }
-  return scr.lines();
+  return scr;
+}
+
+export function renderFrame(cols, rows, agents, ui, lookFor) {
+  return frameScreen(cols, rows, agents, ui, lookFor).lines();
+}
+
+// One pet everywhere: the configured kind, or none.
+export function makePet(kind) {
+  return PET_KINDS.includes(kind) ? new PetPark([kind], 7) : null;
+}
+
+// Applies a changed config to the running ui. Pure apart from mutating ui; returns
+// { timers } when the poll / draw intervals must restart.
+export function applyConfig(ui, old, cfg) {
+  ui.cfg = cfg;
+  if (JSON.stringify(old.notify) !== JSON.stringify(cfg.notify)) ui.notify = cfg.notify.needsYou || cfg.notify.done || cfg.notify.loop;
+  if (old.showHistory !== cfg.showHistory) ui.history = cfg.showHistory;
+  if (old.view !== cfg.view) { ui.view = cfg.view; ui.scroll = 0; }
+  if (old.theme !== cfg.theme) { ui.theme = getTheme(cfg.theme).name; ui.themeTouched = true; }
+  if (old.themeDecor !== cfg.themeDecor) ui.decor = cfg.themeDecor !== false;
+  if (old.pet !== cfg.pet) { ui.pets = makePet(cfg.pet); if (ui.office) ui.office.pets = []; }
+  if (old.size !== cfg.size) { ui.size = cfg.size; ui.scroll = 0; }
+  if (old.mapZoom !== cfg.mapZoom) ui.mapZoom = cfg.mapZoom;
+  if (old.roomsBy !== cfg.roomsBy) ui.scroll = 0;
+  return { timers: old.pollMs !== cfg.pollMs || old.fps !== cfg.fps };
+}
+
+// + / - : the room view switches between normal and small characters, the map between
+// 1x and 2x pixels. Returns { key, value, label } for what changed, or null.
+export function zoom(ui, dir) {
+  if (ui.view === 'map') {
+    const z = dir > 0 ? 2 : 1;
+    if (ui.mapZoom === z) return null;
+    ui.mapZoom = z;
+    return { key: 'mapZoom', value: z, label: z === 2 ? 'Map zoom: large' : 'Map zoom: whole office' };
+  }
+  if (ui.view === 'list') return null;
+  const size = dir > 0 ? 'normal' : 'small';
+  if ((ui.size || 'normal') === size) return null;
+  ui.size = size;
+  ui.scroll = 0;
+  return { key: 'size', value: size, label: `Size: ${size}` };
 }
 
 export async function runApp(opts) {
@@ -46,10 +103,9 @@ export async function runApp(opts) {
     notify: cfg.notify.needsYou || cfg.notify.done || cfg.notify.loop, demo: !!opts.demo, hooks: !opts.demo && hooksInstalled(),
     stats: null, dress: null, flash: '', flashUntil: 0, cfg, history: cfg.showHistory,
     theme: getTheme(cfg.theme).name, decor: cfg.themeDecor !== false,
+    size: cfg.size, mapZoom: cfg.mapZoom,
   };
-  // Demo shows off a whole pet family unless the config names its own pets.
-  const petKinds = parsePets(opts.demo && raw.pets === undefined && !opts.overrides?.pets ? cfg.demoPets : cfg.pets, cfg.petsMax);
-  ui.pets = petKinds.length ? new PetPark(petKinds, 7) : null;
+  ui.pets = makePet(cfg.pet);
   let agents = source.poll();
   const prevStates = new Map();
   const prevLoop = new Map();
@@ -108,6 +164,21 @@ export async function runApp(opts) {
     try {
       raw = { ...loadConfig().raw, theme: ui.theme };
       saveRaw(raw);
+    } catch {}
+  };
+
+  // + / -: saved like the theme when saveSize is on.
+  const zoomBy = (dir) => {
+    const r = zoom(ui, dir);
+    if (!r) return flash(ui.view === 'list' ? 'Zoom works in the room and map views' : dir > 0 ? 'Already at the largest size' : 'Already at the smallest size');
+    flash(r.label);
+    if (!cfg.saveSize) return;
+    try {
+      raw = applyEdits(loadConfig().raw, { [r.key]: r.value });
+      saveRaw(raw);
+      watcher?.sync();
+      cfg = { ...cfg, [r.key]: r.value };
+      ui.cfg = cfg;
     } catch {}
   };
 
@@ -178,18 +249,12 @@ export async function runApp(opts) {
 
   const moveSel = (dir) => {
     if (!agents.length) return;
-    if (ui.view === 'list' || dir === 'left' || dir === 'right') {
+    if (ui.view !== 'room' || dir === 'left' || dir === 'right') {
       const d = dir === 'left' || dir === 'up' ? -1 : 1;
       ui.sel = (ui.sel + d + agents.length) % agents.length;
       return;
     }
-    const rows = layoutRoom(agents, out.columns || 100);
-    const r = rows.findIndex((row) => row.some((it) => it.i === ui.sel));
-    const cur = rows[r]?.find((it) => it.i === ui.sel);
-    const target = rows[r + (dir === 'up' ? -1 : 1)];
-    if (!cur || !target) return;
-    const best = target.reduce((b, it) => (Math.abs(it.x - cur.x) < Math.abs(b.x - cur.x) ? it : b));
-    ui.sel = best.i;
+    ui.sel = nextInRoom(roomItems(agents, out.columns || 100, out.rows || 40, ui), ui.sel, dir);
   };
 
   // Live config: swap in a new cfg everywhere it is used.
@@ -199,10 +264,7 @@ export async function runApp(opts) {
     ui.cfg = cfg;
     source.cfg = cfg;
     lookFor = makeLookFor(cfg, opts.demo);
-    if (JSON.stringify(old.notify) !== JSON.stringify(cfg.notify)) ui.notify = cfg.notify.needsYou || cfg.notify.done || cfg.notify.loop;
-    if (old.showHistory !== cfg.showHistory) ui.history = cfg.showHistory;
-    if (old.view !== cfg.view) { ui.view = cfg.view; ui.scroll = 0; }
-    if (old.pollMs !== cfg.pollMs || old.fps !== cfg.fps) startTimers();
+    if (applyConfig(ui, old, cfg).timers) startTimers();
   };
   const reloadFrom = (rawNow) => {
     raw = rawNow;
@@ -260,7 +322,9 @@ export async function runApp(opts) {
     else if (k === '\x1b[C' || k === 'l') moveSel('right');
     else if (k === '\x1b[A' || k === 'k') moveSel('up');
     else if (k === '\x1b[B' || k === 'j') moveSel('down');
-    else if (k === 'v') { ui.view = ui.view === 'room' ? 'list' : 'room'; ui.scroll = 0; }
+    else if (k === 'v') { ui.view = NEXT_VIEW[ui.view] || 'room'; ui.scroll = 0; }
+    else if (k === '+' || k === '=') zoomBy(1);
+    else if (k === '-' || k === '_') zoomBy(-1);
     else if (k === 'd') openDress();
     else if (k === '\r' || k === '\n') jump();
     else if (k === 'c') { ui.settings = openEditor(raw, opts.overrides); ui.mode = 'settings'; }
@@ -321,7 +385,7 @@ export async function runApp(opts) {
   // Demo: cycle the themes now and then until someone presses T.
   if (opts.demo && cfg.demoThemeCycleSec > 0) {
     setInterval(() => { if (!ui.themeTouched && ui.mode === 'room') cycleTheme(false); }, cfg.demoThemeCycleSec * 1000);
-    flash('Demo · T cycles room themes · pets wander the floor');
+    flash('Demo · v switches room / office map / list · T cycles themes · +/- zoom');
   }
   draw();
 }

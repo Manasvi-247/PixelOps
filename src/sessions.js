@@ -80,6 +80,22 @@ function stat(p) {
   try { return fs.statSync(p); } catch { return null; }
 }
 const base = (p) => (p ? path.basename(p) : '');
+
+// The git repo a folder belongs to (its top-level folder), cached; the folder itself if none.
+const repoCache = new Map();
+export function repoRoot(dir) {
+  if (!dir || !path.isAbsolute(dir)) return dir || '';
+  if (repoCache.has(dir)) return repoCache.get(dir);
+  let found = dir;
+  for (let d = dir, i = 0; i < 40; i++) {
+    if (fs.existsSync(path.join(d, '.git'))) { found = d; break; }
+    const up = path.dirname(d);
+    if (up === d) break;
+    d = up;
+  }
+  repoCache.set(dir, found);
+  return found;
+}
 const clipStr = (t, n) => (t.length > n ? t.slice(0, n - 1) + '…' : t);
 
 function textOf(content) {
@@ -436,6 +452,7 @@ export class Tracker {
       name,
       project: (parent || s).cwd || '',
       projectKey,
+      repo: repoRoot((parent || s).cwd) || projectKey,
       state,
       detail,
       mood,

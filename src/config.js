@@ -56,11 +56,29 @@ export const DEFAULTS = {
   theme: 'office',
   saveTheme: true,
   themeDecor: true,
-  pets: ['cat'],
-  petsMax: 6,
-  demoPets: ['cat', 'dog', 'bunny'],
+  // Room view: one framed room per project ('project') or a single grid ('none').
+  roomsBy: 'project',
+  roomNames: {},
+  // 'small' fits about twice as many agents; mapZoom 2 doubles the office map's pixels.
+  size: 'normal',
+  mapZoom: 1,
+  saveSize: true,
+  pet: 'cat',
   demoThemeCycleSec: 30,
 };
+
+export const PET_KINDS = ['cat', 'dog', 'bunny'];
+
+// Older configs had a `pets` list ({ count, kinds }, 'cat,dog', a number...): its first
+// kind becomes the one pet.
+export function legacyPet(v) {
+  if (v == null || v === false || v === 'none' || v === 0) return 'none';
+  if (typeof v === 'number') return v > 0 ? 'cat' : 'none';
+  if (typeof v === 'string') return legacyPet(v.split(',').map((x) => x.trim()).filter(Boolean));
+  if (Array.isArray(v)) return v.map((k) => String(k).toLowerCase()).find((k) => PET_KINDS.includes(k)) || 'none';
+  if (typeof v === 'object') return Number(v.count ?? 1) > 0 ? legacyPet(v.kinds?.length ? v.kinds : ['cat']) : 'none';
+  return 'cat';
+}
 
 const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
 
@@ -78,9 +96,16 @@ export function readRaw() {
   }
 }
 
+// Defaults, then the file, then flags; an old `pets` list fills in `pet` when it is unset.
+export function resolveConfig(raw = {}, overrides = {}) {
+  const cfg = merge(merge(DEFAULTS, raw), overrides);
+  if (raw.pet === undefined && raw.pets !== undefined && overrides.pet === undefined) cfg.pet = legacyPet(raw.pets);
+  return cfg;
+}
+
 export function loadConfig(overrides = {}) {
   const raw = readRaw();
-  return { cfg: merge(merge(DEFAULTS, raw), overrides), raw };
+  return { cfg: resolveConfig(raw, overrides), raw };
 }
 
 export function saveRaw(raw) {

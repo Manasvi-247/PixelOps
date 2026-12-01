@@ -5,11 +5,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import { DEFAULTS, CONFIG_DIR, CONFIG_PATH, merge, saveRaw } from './config.js';
+import { DEFAULTS, CONFIG_DIR, CONFIG_PATH, merge, saveRaw, resolveConfig, legacyPet, PET_KINDS } from './config.js';
+import { THEME_NAMES } from './themes.js';
 
 export const SOUNDS = ['Basso', 'Blow', 'Bottle', 'Frog', 'Funk', 'Glass', 'Hero', 'Morse', 'Ping', 'Pop', 'Purr', 'Sosumi', 'Submarine', 'Tink'];
 export const GROUPS = ['Alerts', 'Agents', 'Moods & loops', 'Context', 'Display', 'Room', 'Wardrobe', 'Jump', 'Timing', 'Other'];
 const HIDDEN = new Set(['dir', 'looks']);
+const LEGACY = new Set(['pets', 'petsMax', 'demoPets']);
 
 const int = (min, max, step = 1) => ({ type: 'int', min, max, step });
 const ALERT_KINDS = { needsYou: 'needs you', done: 'done', loop: 'loop' };
@@ -36,17 +38,20 @@ export const SCHEMA = [
   { key: 'contextLimits', label: 'Per-model windows', group: 'Context', type: 'map', help: 'Maps part of a model id to its window size, e.g. {"claude-x": 500000}. Edit in the file.' },
   { key: 'contextWarnPct', label: 'Context warn at', group: 'Context', ...int(1, 100, 5), unit: '%', help: 'The ctx meter turns yellow at this percentage.' },
   { key: 'contextHighPct', label: 'Context high at', group: 'Context', ...int(1, 100, 5), unit: '%', help: 'The ctx meter turns red at this percentage.' },
-  { key: 'view', label: 'Start view', group: 'Display', type: 'enum', options: ['room', 'list'], help: 'View to open in: the pixel room or the compact list. Press v to switch.' },
+  { key: 'view', label: 'Start view', group: 'Display', type: 'enum', options: ['room', 'map', 'list'], help: 'View to open in: the pixel rooms, the office map or the compact list. Press v to switch.' },
+  { key: 'size', label: 'Character size', group: 'Display', type: 'enum', options: ['normal', 'small'], help: 'small fits about twice as many agents in the room view. Press + / - to switch.' },
+  { key: 'mapZoom', label: 'Map zoom', group: 'Display', ...int(1, 2), unit: 'x', help: '1 shows the whole office; 2 doubles the pixels and follows the selected agent. Press + / - in the map.' },
+  { key: 'saveSize', label: 'Remember size', group: 'Display', type: 'bool', help: 'Save the size and map zoom to config.json when you press + or -.' },
   { key: 'showHistory', label: 'History strip', group: 'Display', type: 'bool', help: 'Show the state history strip next to the ctx meter. Press t to toggle.' },
   { key: 'historyMinutes', label: 'History span', group: 'Display', ...int(1, 120), unit: 'min', help: 'Minutes of history the strip covers.' },
   { key: 'historyMax', label: 'History max changes', group: 'Display', ...int(10, 5000, 10), help: 'How many state changes are kept per agent.' },
   { key: 'fps', label: 'Frames per second', group: 'Display', ...int(1, 30), help: 'Animation speed. Lower uses less CPU.' },
-  { key: 'theme', label: 'Room theme', group: 'Room', type: 'enum', options: ['office', 'cafe', 'space', 'night'], help: 'Room look: office, cafe, space or night. Press T to cycle.' },
+  { key: 'theme', label: 'Room theme', group: 'Room', type: 'enum', options: THEME_NAMES, help: `Room and map look: ${THEME_NAMES.join(', ')}. Press T to cycle.` },
   { key: 'saveTheme', label: 'Remember theme', group: 'Room', type: 'bool', help: 'Save the theme to config.json when you press T.' },
   { key: 'themeDecor', label: 'Decorations', group: 'Room', type: 'bool', help: 'Windows, plants, clocks and other decorations in free space.' },
-  { key: 'pets', label: 'Pets', group: 'Room', type: 'file', help: 'Pets that wander the room, e.g. ["cat","dog"], {"count":3,"kinds":["bunny"]} or []. Edit in the file, or --pets cat,dog.' },
-  { key: 'petsMax', label: 'Max pets', group: 'Room', ...int(0, 20), help: 'Upper limit on pets in the room.' },
-  { key: 'demoPets', label: 'Demo pets', group: 'Room', type: 'list', help: 'Pets shown in --demo mode.' },
+  { key: 'roomsBy', label: 'Rooms', group: 'Room', type: 'enum', options: ['project', 'none'], help: 'project: one framed room per repo or project folder. none: a single grid of desks.' },
+  { key: 'roomNames', label: 'Room names', group: 'Room', type: 'file', help: 'Custom room names by folder path or folder name, e.g. {"terminal": "PixelOps HQ"}. Edit in the file.' },
+  { key: 'pet', label: 'Pet', group: 'Room', type: 'enum', options: [...PET_KINDS, 'none'], help: 'The pet that wanders the rooms and the office map. Also --pet <kind>.' },
   { key: 'demoThemeCycleSec', label: 'Demo theme cycle', group: 'Room', ...int(0, 600, 5), unit: 's', help: 'In --demo, switch themes this often until you press T. 0 turns it off.' },
   { key: 'seasonal', label: 'Seasonal hats', group: 'Wardrobe', type: 'bool', help: 'Characters without a saved look wear seasonal hats (santa hats in December...).' },
   { key: 'seasons', label: 'Seasons', group: 'Wardrobe', type: 'file', help: 'Date ranges and hats for seasonal mode. Edit in the file.' },
@@ -205,7 +210,7 @@ export function sanitize(cfg) {
 
 // The effective config for file contents: defaults, then the file, then CLI flags.
 export function configFrom(raw, overrides = {}) {
-  return sanitize(merge(merge(DEFAULTS, raw), overrides));
+  return sanitize(resolveConfig(raw, overrides));
 }
 
 // Like readRaw, but tells a missing file ({}) apart from broken JSON (throws).
@@ -242,7 +247,7 @@ export function ensureFile() {
 
 // Editor state for the settings modal. base: the file's values over the defaults.
 export function openEditor(raw, overrides = {}) {
-  const base = merge(DEFAULTS, raw);
+  const base = resolveConfig(raw);
   const entries = allEntries();
   return {
     entries, sel: 0, scroll: 0, base, draft: clone(base), dirty: new Set(), confirm: false, msg: '',
@@ -398,7 +403,7 @@ export function watchConfig(onChange, { interval = 2000 } = {}) {
 const tilde = (p) => (process.env.HOME ? p.replace(process.env.HOME, '~') : p);
 
 export function listing(raw, overrides = {}) {
-  const cfg = merge(merge(DEFAULTS, raw), overrides);
+  const cfg = resolveConfig(raw, overrides);
   const exists = fs.existsSync(CONFIG_PATH);
   const lines = [`Config file: ${CONFIG_PATH}${exists ? '' : '  (not created yet: all defaults)'}`];
   const entries = allEntries();
@@ -414,8 +419,9 @@ export function listing(raw, overrides = {}) {
   const looks = Object.keys(cfg.looks || {}).length;
   lines.push('', 'Other', `  ${'looks'.padEnd(w)}${looks} saved look${looks === 1 ? '' : 's'}  (dress up with d)`);
   if (cfg.dir !== DEFAULTS.dir) lines.push(`  ${'dir'.padEnd(w)}${tilde(cfg.dir)}`);
-  const unknown = Object.keys(raw).filter((k) => !(k in DEFAULTS));
+  const unknown = Object.keys(raw).filter((k) => !(k in DEFAULTS) && !LEGACY.has(k));
   if (unknown.length) lines.push('', `Unknown keys in the file (ignored): ${unknown.join(', ')}`);
+  if (raw.pets !== undefined && raw.pet === undefined) lines.push('', `Old "pets" setting: using ${legacyPet(raw.pets)} as the pet. Set "pet" to replace it.`);
   const bad = problems(cfg);
   if (bad.length) lines.push('', 'Problems (defaults are used instead):', ...bad.map((m) => `  ! ${m}`));
   lines.push('', 'Change one: pixelops config set <key> <value>   ·   in the app: press c');
@@ -468,13 +474,13 @@ export function runConfig(argv, { overrides = {}, log = console } = {}) {
   const raw = loadOrDie(log);
   if (!raw) return 1;
   if (sub === 'show') {
-    if (flags.has('--json')) return done(0, JSON.stringify(merge(merge(DEFAULTS, raw), overrides), null, 2));
+    if (flags.has('--json')) return done(0, JSON.stringify(resolveConfig(raw, overrides), null, 2));
     return done(0, listing(raw, overrides));
   }
   if (!['get', 'set', 'reset', 'unset'].includes(sub)) return done(1, `Unknown config command: ${sub}\n\n${CONFIG_HELP}`);
   if (!key) return done(1, `Which setting? e.g. pixelops config ${sub} approvalWaitSec${sub === 'set' ? ' 10' : ''}`);
 
-  const cfg = merge(DEFAULTS, raw);
+  const cfg = resolveConfig(raw);
   const e = findEntry(key);
   if (sub === 'get') {
     const v = getPath(cfg, key);

@@ -386,7 +386,7 @@ function bubble(cv, x, y, fill, glyph, ink) {
 
 // ---------------------------------------------------------------- characters
 
-function palette(look) {
+export function palette(look) {
   const hair = HAIR_COLORS[look.hairColor] || HAIR_COLORS.brown;
   return {
     hair,
@@ -572,10 +572,11 @@ function drawProp(cv, a, f) {
 
 // d: optional theme desk { top, front, dark, lights, lamp } (see themes.js).
 function drawDesk(cv, w, d = {}, f = 0) {
-  cv.span(23, 0, w - 1, d.top || C.deskTop);
-  cv.span(24, 0, w - 1, d.front || C.deskFront);
-  cv.span(25, 0, w - 1, d.dark || C.deskDark);
-  (d.lights || []).forEach((c, i) => { if ((f + i * 3) % 9 < 6) cv.set(w - 3 - i * 2, 24, c); });
+  const y = cv.h - 3;
+  cv.span(y, 0, w - 1, d.top || C.deskTop);
+  cv.span(y + 1, 0, w - 1, d.front || C.deskFront);
+  cv.span(y + 2, 0, w - 1, d.dark || C.deskDark);
+  (d.lights || []).forEach((c, i) => { if ((f + i * 3) % 9 < 6) cv.set(w - 3 - i * 2, y + 1, c); });
   if (d.lamp && w >= TILE_W) drawLamp(cv, d, f);
 }
 
@@ -671,4 +672,149 @@ export function drawFaceIcon(cv, look, a) {
   cv.stamp(['.HHHH.', 'HHHHHH', shut ? 'SkSSkS' : 'SeSSeS', 'pSSSSp'], 0, 0,
     { H: k.hair, S: k.skin, e: C.ink, k: k.skin, p: C.blush });
   if (shut) { cv.set(1, 2, C.ink); cv.set(4, 2, C.ink); }
+}
+
+// ---------------------------------------------------------------- compact (small size)
+
+export const SMALL_W = 14;
+export const SMALL_H = 18;
+export const SMALL_MINI_W = 8;
+
+// Hair for a 10px wide head at x 2..11, y 4..10. Rows start at y0.
+const SMALL_HAIR = {
+  bob: { y0: 3, rows: ['...HHHHHH...', '..HHHHHHHH..', '.HHHHHHHHHH.', '.HHHHHHHHHH.', '.HH......HH.', '.HH......HH.', '.H........H.'] },
+  long: { y0: 3, rows: ['...HHHHHH...', '..HHHHHHHH..', '.HHHHHHHHHH.', '.HHHHHHHHHH.', '.HH......HH.', '.HH......HH.', '.HH......HH.', '.HH......HH.', '.H........H.'] },
+  pigtails: { y0: 3, rows: ['...HHHHHH...', '..HHHHHHHH..', '.HHHHHHHHHH.', 'RHHHHHHHHHHR', 'HHH......HHH', 'HH........HH', 'H..........H'] },
+  spiky: { y0: 2, rows: ['...H..H..H..', '..HHHHHHHH..', '.HHHHHHHHHH.', '.HHHHHHHHHH.', '.HHH.HH.HHH.', '.H........H.'] },
+  bun: { y0: 1, rows: ['.....HH.....', '....HHHH....', '...HHHHHH...', '..HHHHHHHH..', '.HHHHHHHHHH.', '.HHHHHHHHHH.', '.HH......HH.', '.H........H.'] },
+  buzz: { y0: 4, rows: ['..HHHHHHHH..', '..HHHHHHHH..', '..H......H..'] },
+  ponytail: { y0: 3, rows: ['...HHHHHH...', '..HHHHHHHH..', '.HHHHHHHHHH.', 'RHHHHHHHHHH.', 'HHH......HH.', 'HH.......H..', 'H...........'] },
+  afro: { y0: 1, rows: ['...HHHHHH...', '.HHHHHHHHHH.', 'HHHHHHHHHHHH', 'HHHHHHHHHHHH', 'HHHHHHHHHHHH', 'HHH......HHH', 'HHH......HHH', '.H........H.'] },
+  curly: { y0: 2, rows: ['..HH.HH.HH..', '.HHHHHHHHHH.', 'HHHHHHHHHHHH', '.HHHHHHHHHH.', 'HHH.H..H.HHH', 'HH........HH', '.H........H.'] },
+};
+
+// Tiny accessory hints for the compact head (drawn over the hair).
+const SMALL_ACC = {
+  glasses: (cv, k, dy) => { for (const x of [3, 8]) cv.span(8 + dy, x, x + 2, '#3a2f45'); },
+  sunglasses: (cv, k, dy) => { for (const x of [3, 8]) cv.span(8 + dy, x, x + 2, '#26202e'); cv.span(8 + dy, 6, 7, '#26202e'); },
+  headphones: (cv, k, dy) => {
+    cv.span(3 + dy, 3, 10, '#4a4f5c');
+    for (const x of [1, 12]) { cv.set(x, 7 + dy, shade(k.outfit, 0.15)); cv.set(x, 8 + dy, shade(k.outfit, 0.15)); }
+  },
+  catears: (cv, k, dy) => cv.stamp(['H........H', 'Hp......pH'], 2, 1 + dy, { H: k.hair, p: '#ffb3c6' }),
+  bunnyears: (cv, k, dy) => cv.stamp(['W......W', 'W......W', 'p......p'], 3, 0 + dy, { W: '#f8f4f0', p: '#ffb3c6' }),
+  bow: (cv, k, dy) => cv.stamp(['RR.RR', '.RrR.'], 8, 2 + dy, { R: '#ff5c8a', r: '#d63a6a' }),
+  beanie: (cv, k, dy) => cv.stamp(['....ww....', '..KKKKKK..', '.KKKKKKKK.', 'kkkkkkkkkk'], 2, 1 + dy, { w: C.white, K: k.outfit, k: shade(k.outfit, -0.22) }),
+  flower: (cv, k, dy) => cv.stamp(['.p.', 'pyp'], 10, 3 + dy, { p: '#ff9ccf', y: C.gold }),
+  crown: (cv, k, dy) => cv.stamp(['G.GG.G', 'GGGGGG'], 4, 1 + dy, { G: C.gold }),
+  wizard: (cv, k, dy) => cv.stamp(['....P.....', '...PsP....', '..PPPPP...', 'pppppppppp'], 2, 0 + dy, { P: '#7b5cd6', p: '#5a3fb0', s: C.gold }),
+  santahat: (cv, k, dy) => cv.stamp(['...RRRR.w.', '.RRRRRRRww', 'wwwwwwwwww'], 2, 1 + dy, { R: '#e8484f', w: C.white }),
+  antlers: (cv, k, dy) => { cv.stamp(['A.A......A.A', '.AA......AA.'], 1, 1 + dy, { A: '#9a6638' }); cv.span(9 + dy, 6, 7, '#ff4a5a'); },
+  witchhat: (cv, k, dy) => cv.stamp(['.....KK...', '....KKK...', '...KKKKK..', 'kkkkkkkkkk'], 2, 0 + dy, { K: '#5a4180', k: '#45306a' }),
+  partyhat: (cv, k, dy) => cv.stamp(['..o..', '.PyP.', 'yPPPy'], 5, 0 + dy, { P: '#ff6fae', y: C.gold, o: '#7cc8ff' }),
+  halo: (cv, k, dy) => cv.stamp(['.GGGG.', 'G....G', '.GGGG.'], 4, 0 + dy, { G: '#ffe066' }),
+};
+
+// 3x4 glyphs inside a 5x6 bubble.
+const SMALL_GLYPH = {
+  '!': ['.G.', '.G.', '...', '.G.'],
+  '?': ['GG.', '..G', '.G.', '.G.'],
+  heart: ['...', 'G.G', 'GGG', '.G.'],
+  arrow: ['...', 'G..', 'GG.', 'G..'],
+  dots: ['...', '...', 'G.G', '...'],
+};
+
+function smallBubble(cv, x, y, fill, glyph, ink) {
+  cv.stamp(['.FFF.', 'FFFFF', 'FFFFF', 'FFFFF', 'FFFFF', '.FFF.'], x, y, { F: fill });
+  cv.stamp(SMALL_GLYPH[glyph], x + 1, y + 1, { G: ink });
+}
+
+// Compact character at a desk for the small size: SMALL_W x SMALL_H pixels.
+export function drawCompact(cv, look, a) {
+  const k = palette(look);
+  const f = a.frame + (a.seed || 0);
+  const st = a.state;
+  let dy = 0;
+  if (st === 'sleeping') dy = 1;
+  else if (a.looping) dy = (f >> 1) % 2;
+  else if (st === 'idle' || st === 'thinking' || st === 'done') dy = (f >> 3) % 2;
+  const base = outfitBase(look, k.outfit);
+  // Head and body.
+  for (let y = 5; y <= 10; y++) cv.span(y + dy, 2, 11, k.skin);
+  cv.span(11 + dy, 3, 10, k.skin);
+  cv.span(12 + dy, 2, 11, base);
+  cv.span(13 + dy, 1, 12, base);
+  cv.span(14 + dy, 1, 12, base);
+  if (look.outfit === 'overalls') cv.span(14 + dy, 4, 9, k.outfit);
+  if (look.outfit === 'suit') { cv.set(6, 12 + dy, C.white); cv.set(7, 12 + dy, C.red); }
+  if (look.outfit === 'hoodie') { cv.set(5, 12 + dy, C.white); cv.set(8, 12 + dy, C.white); }
+  // Face.
+  const ey = 8 + dy;
+  const blink = ((f + (a.seed || 0)) % 37) < 2;
+  for (const ex of [4, 9]) {
+    if (st === 'done') { cv.set(ex, ey, C.ink); cv.set(ex - 1, ey + 1, C.ink); cv.set(ex + 1, ey + 1, C.ink); }
+    else if (st === 'sleeping' || blink) cv.span(ey + 1, ex - 1, ex, C.ink);
+    else if (a.mood === 'dizzy') { cv.set(ex, ey, C.ink); cv.set(ex - 1, ey + 1, C.ink); cv.set(ex + 1, ey + 1, C.ink); }
+    else { cv.set(ex, ey - (st === 'thinking' ? 1 : 0), C.ink); cv.set(ex, ey + 1 - (st === 'thinking' ? 1 : 0), k.eye); }
+  }
+  cv.set(3, 10 + dy, C.blush); cv.set(10, 10 + dy, C.blush);
+  if (a.looping || st === 'asking' || st === 'approval') { cv.span(10 + dy, 6, 7, C.mouth); cv.span(11 + dy, 6, 7, C.ink); }
+  else if (st !== 'sleeping') cv.span(10 + dy, 6, 7, C.mouth);
+  const hs = SMALL_HAIR[look.hair] || SMALL_HAIR.bob;
+  cv.stamp(hs.rows, 1, hs.y0 + dy, { H: k.hair, R: shade(k.outfit, 0.1) });
+  cv.set(4, hs.y0 + 1 + dy, k.hairLight);
+  SMALL_ACC[look.accessory]?.(cv, k, dy);
+  // Arms: waving, hands on head, or on the desk.
+  if (a.looping) { cv.span(4 + dy, 1, 2, k.skin); cv.span(4 + dy, 11, 12, k.skin); for (let y = 5; y <= 11; y++) { cv.set(0, y + dy, base); cv.set(13, y + dy, base); } }
+  else if (st === 'approval' || st === 'asking') { const up = (f >> 1) % 2; cv.set(0, 10 + dy - up, k.skin); cv.set(0, 11 + dy, base); cv.set(0, 12 + dy, base); }
+  // Laptop (or a book), then the desk.
+  if (st === 'reading') cv.stamp(['bbbbbb', 'bwwwwb'], 4, 13, { b: '#4fb6d8', w: C.white });
+  else {
+    let glow = STATE_COLORS[st] || C.grey;
+    if (st === 'sleeping') glow = '#3a3f4a';
+    if (st === 'approval' && f % 4 < 2) glow = '#8a7020';
+    cv.stamp(['.oooooo.', 'oLLggLLo', 'oLLLLLLo'], 3, 12, { o: C.laptopRim, L: C.laptop, g: glow });
+  }
+  const typing = st === 'typing' || st === 'running';
+  if (!a.looping && st !== 'approval' && st !== 'asking') { cv.set(2, typing && f % 2 ? 14 : 15, k.skin); cv.set(11, typing && !(f % 2) ? 14 : 15, k.skin); }
+  drawDesk(cv, SMALL_W, a.desk, f);
+  smallEffects(cv, a, f, dy, 9);
+  cv.outline(C.outline);
+}
+
+// Compact subagent: SMALL_MINI_W x SMALL_H pixels.
+export function drawCompactMini(cv, look, a) {
+  const k = palette(look);
+  const f = a.frame + (a.seed || 0);
+  const dy = a.state === 'sleeping' ? 1 : 0;
+  for (let y = 8; y <= 11; y++) cv.span(y + dy, 1, 6, k.skin);
+  cv.stamp(['..HHHH..', '.HHHHHH.', 'HHHHHHHH', 'HH....HH'], 0, 6 + dy, { H: k.hair });
+  const shut = a.state === 'sleeping' || a.state === 'done';
+  cv.set(2, 10 + dy, C.ink); cv.set(5, 10 + dy, C.ink);
+  if (shut) { cv.set(1, 10 + dy, C.ink); cv.set(6, 10 + dy, C.ink); }
+  cv.span(12 + dy, 1, 6, k.outfit);
+  cv.span(13 + dy, 0, 7, k.outfit);
+  const glow = a.state === 'sleeping' ? '#3a3f4a' : STATE_COLORS[a.state] || C.grey;
+  cv.stamp(['oooo', 'oggo'], 2, 13, { o: C.laptopRim, g: glow });
+  drawDesk(cv, SMALL_MINI_W, a.desk, f);
+  smallEffects(cv, a, f, dy, 3);
+  cv.outline(C.outline);
+}
+
+// Bubbles and mood marks for the compact sprites; desks live at rows 15..17.
+function smallEffects(cv, a, f, dy, bx) {
+  const st = a.state;
+  const b = (f >> 1) % 2;
+  if (st === 'approval') smallBubble(cv, bx, b, C.gold, '!', C.ink);
+  else if (st === 'asking') smallBubble(cv, bx, b, '#6fb3ff', '?', C.white);
+  else if (a.conflicts?.length) smallBubble(cv, bx, b, '#ff6b6b', '!', C.white);
+  else if (st === 'done' && (a.since || 0) < 20000) smallBubble(cv, bx, 0, C.white, 'heart', '#ff5c8a');
+  else if (st === 'thinking') smallBubble(cv, bx, 0, C.white, 'dots', C.dim);
+  else if (st === 'delegating') smallBubble(cv, bx, 0, C.white, 'arrow', '#9b6cf0');
+  if (st === 'sleeping') {
+    const p = (f >> 2) % 4;
+    cv.stamp(['zz', '.z', 'zz'], bx + 2, Math.max(0, 3 - p), { z: '#9cc8ff' });
+  }
+  if (a.mood === 'sweat' || a.mood === 'dizzy') cv.set(bx + 3, 6 + ((f >> 1) % 3) + dy, C.drop);
+  if (a.mood === 'dizzy') for (let i = 0; i < 2; i++) { const ang = f * 0.5 + i * 3.14; cv.set(6.5 + Math.cos(ang) * 5, 2 + Math.sin(ang) + dy, C.gold); }
 }

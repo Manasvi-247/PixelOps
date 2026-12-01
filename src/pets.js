@@ -39,13 +39,13 @@ const SPRITES = {
   },
 };
 
-const COATS = {
+export const COATS = {
   cat: [{ C: '#f0a050', w: '#fff0dc' }, { C: '#a0a4ac', w: '#e4e6ea' }, { C: '#3a3440', w: '#6a6070', e: C.gold }, { C: '#f4efe6', w: '#ffffff' }],
   dog: [{ D: '#d9a066', E: '#8a5a3a', w: '#fff0dc' }, { D: '#f4efe6', E: '#c08a5a', w: '#ffffff' }, { D: '#7a5236', E: '#4a3020', w: '#c89a70' }],
   bunny: [{ B: '#f4efe6', E: '#ffb8c8', w: '#ffffff' }, { B: '#c8a888', E: '#ffb8c8', w: '#fff4e8' }, { B: '#a0a4ac', E: '#ffb8c8', w: '#ffffff' }],
 };
 
-function legend(kind, coat) {
+export function legend(kind, coat) {
   return { T: coat.C || coat.D || coat.B, e: coat.e || C.ink, k: C.ink, p: '#ff9cb0', n: C.ink, t: '#ff7a8a', ...coat };
 }
 
