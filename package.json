@@ -1,0 +1,44 @@
+{
+  "name": "pixelops",
+  "version": "0.1.0",
+  "description": "Cute pixel characters for every Claude Code session, right in your terminal. See which agent needs you at a glance.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Manasvi-247/PixelOps.git"
+  },
+  "homepage": "https://github.com/Manasvi-247/PixelOps#readme",
+  "bugs": {
+    "url": "https://github.com/Manasvi-247/PixelOps/issues"
+  },
+  "author": "Manasvi Sabbarwal",
+  "type": "module",
+  "bin": {
+    "pixelops": "bin/pixelops.js"
+  },
+  "files": [
+    "bin",
+    "src",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "demo": "node bin/pixelops.js --demo",
+    "preview": "node scripts/preview-png.js docs/sprites.png 6",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": [
+    "claude",
+    "claude-code",
+    "agents",
+    "terminal",
+    "tui",
+    "pixel-art",
+    "tmux",
+    "monitor",
+    "mcp"
+  ],
+  "license": "MIT"
+}
