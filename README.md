@@ -176,7 +176,7 @@ On terminals at least 90 columns wide a roster on the right lists every agent wi
 
 `+` and `-` (or `=`) change the size:
 
-- in the room view, `-` switches to **small** characters: a compact sprite with the same wardrobe and two text rows (name, then state and a short context meter), so about twice as many agents fit. `+` goes back to normal. Setting: `"size": "small" | "normal"`, flag `--size small`.
+- in the room view, `-` switches to **small** characters: a compact sprite with the same wardrobe and two text rows (name, then state and a short context meter), so about twice as many agents fit. `+` goes back to normal. Setting: `"size": "small" | "normal"`, flag `--size small`. When the rooms would not fit on screen at normal size, the room view switches to small by itself, so no room is left looking empty below the fold (`"autoSize": false` turns that off).
 - in the map, `+` doubles the pixels (zoomed in, following the selected agent) and `-` shows the whole office again. Setting: `"mapZoom": 1 | 2`.
 
 Both are saved to your config when you change them, unless `"saveSize": false`.
@@ -379,6 +379,7 @@ Settings live in `~/.config/pixelops/config.json` (or `$PIXELOPS_CONFIG_DIR/conf
   "roomsBy": "project",
   "roomNames": { "terminal": "PixelOps HQ" },
   "size": "normal",
+  "autoSize": true,
   "mapZoom": 1,
   "mapRoomLabels": true,
   "mapRoomNames": { "lounge": "Chill zone" },

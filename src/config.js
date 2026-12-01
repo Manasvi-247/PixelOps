@@ -61,6 +61,7 @@ export const DEFAULTS = {
   roomNames: {},
   // 'small' fits about twice as many agents; mapZoom 2 doubles the office map's pixels.
   size: 'normal',
+  autoSize: true,
   mapZoom: 1,
   // Office map room labels: shown on the walls, renamed by room id (work, meeting, lounge, hall).
   mapRoomLabels: true,

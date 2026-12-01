@@ -366,9 +366,18 @@ function drawGrid(scr, agents, ui, lookFor) {
   decorateRoom(scr, agents, ui, rows.slice(ui.scroll, ui.scroll + fit), sz);
 }
 
+// The size the room view actually uses: with autoSize on, normal tiles shrink to small
+// when the rooms would not fit on screen, so no room is left looking empty below the fold.
+export function roomSize(agents, cols, viewH, ui) {
+  const cfg = ui.cfg || DEFAULTS;
+  if (cfg.autoSize === false || sizeOf(ui.size).name === 'small' || cfg.roomsBy === 'none') return ui.size;
+  return layoutRooms(agents, cols, { cfg, size: ui.size }).height > viewH ? 'small' : ui.size;
+}
+
 // Every tile with its screen position for the current layout (arrow-key navigation).
 export function roomItems(agents, cols, rows, ui) {
   const cfg = ui.cfg || DEFAULTS;
+  ui = { ...ui, size: roomSize(agents, cols, rows - 3, ui) };
   const sz = sizeOf(ui.size);
   if (cfg.roomsBy === 'none') {
     const bh = blockHeight(sz);
@@ -382,7 +391,7 @@ function drawRooms(scr, agents, ui, lookFor) {
   const cfg = ui.cfg || DEFAULTS;
   const theme = getTheme(ui.theme);
   const viewH = scr.rows - 3;
-  const L = layoutRooms(agents, scr.cols, { cfg, size: ui.size, minH: viewH });
+  const L = layoutRooms(agents, scr.cols, { cfg, size: roomSize(agents, scr.cols, viewH, ui), minH: viewH });
   const { sz, bh } = L;
   const sel = L.items.find((it) => it.i === ui.sel);
   if (sel) {

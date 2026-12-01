@@ -40,6 +40,7 @@ export const SCHEMA = [
   { key: 'contextHighPct', label: 'Context high at', group: 'Context', ...int(1, 100, 5), unit: '%', help: 'The ctx meter turns red at this percentage.' },
   { key: 'view', label: 'Start view', group: 'Display', type: 'enum', options: ['room', 'map', 'list'], help: 'View to open in: the pixel rooms, the office map or the compact list. Press v to switch.' },
   { key: 'size', label: 'Character size', group: 'Display', type: 'enum', options: ['normal', 'small'], help: 'small fits about twice as many agents in the room view. Press + / - to switch.' },
+  { key: 'autoSize', label: 'Auto small size', group: 'Display', type: 'bool', help: 'Use small characters automatically when the rooms would not fit on screen.' },
   { key: 'mapZoom', label: 'Map zoom', group: 'Display', ...int(1, 2), unit: 'x', help: '1 shows the whole office; 2 doubles the pixels and follows the selected agent. Press + / - in the map.' },
   { key: 'saveSize', label: 'Remember size', group: 'Display', type: 'bool', help: 'Save the size and map zoom to config.json when you press + or -.' },
   { key: 'showHistory', label: 'History strip', group: 'Display', type: 'bool', help: 'Show the state history strip next to the ctx meter. Press t to toggle.' },
