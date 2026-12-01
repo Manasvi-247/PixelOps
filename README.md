@@ -6,12 +6,29 @@ Cute pixel characters for every Claude Code session, right in your terminal. See
 
 PixelOps watches the transcripts Claude Code already writes and gives each session its own little character at a desk. They type while editing, read while searching, wave when they need your approval, and fall asleep when idle. Sessions from the same repo share a room, and `v` opens a top-down map of the whole office where the characters walk between their desks, the meeting table, the lounge and the front door. Put it in a tmux pane, a terminal split or a spare monitor.
 
+## Install
+
+You need Node.js 18 or newer, Claude Code, and a truecolor terminal (iTerm2, Ghostty, WezTerm, Kitty, Alacritty, VS Code or Cursor with GPU acceleration on, Windows Terminal, recent macOS Terminal). PixelOps has no dependencies.
+
 ```sh
-npx pixelops          # open the room
-npx pixelops --demo   # see every state without any sessions
+npx pixelops                  # try it without installing
+npx pixelops --demo           # see every state without any sessions
+
+npm i -g pixelops             # install the `pixelops` command
+pixelops                      # open the room
+pixelops install-statusline   # optional: a pet in Claude Code's own status line
+pixelops install-hooks        # optional: exact "needs approval" and "done" states
 ```
 
-Requires Node.js 18+ and a truecolor terminal (iTerm2, Ghostty, WezTerm, Kitty, Alacritty, VS Code, Windows Terminal, recent macOS Terminal). No dependencies.
+To run the latest code from GitHub instead of the npm release:
+
+```sh
+npm i -g github:Manasvi-247/PixelOps
+# or
+git clone https://github.com/Manasvi-247/PixelOps.git && cd PixelOps && node bin/pixelops.js
+```
+
+PixelOps shows the Claude Code sessions on the machine it runs on (it reads `~/.claude/projects`). Pets, looks and settings are per machine, in `~/.config/pixelops/`.
 
 ## Agent states
 
