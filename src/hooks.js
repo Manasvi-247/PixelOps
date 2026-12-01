@@ -18,7 +18,7 @@ export function hookCommand() {
 const isOurs = (h) => typeof h?.command === 'string' && h.command.includes('pixelops') && /\bhook"?$/.test(h.command.trim());
 const groupIsOurs = (g) => (g?.hooks || []).some(isOurs);
 
-function readSettings() {
+export function readSettings() {
   try {
     return JSON.parse(fs.readFileSync(SETTINGS, 'utf8'));
   } catch (e) {
@@ -27,7 +27,7 @@ function readSettings() {
   }
 }
 
-function writeSettings(s) {
+export function writeSettings(s) {
   fs.mkdirSync(path.dirname(SETTINGS), { recursive: true });
   if (fs.existsSync(SETTINGS)) fs.copyFileSync(SETTINGS, SETTINGS + '.pixelops-backup');
   fs.writeFileSync(SETTINGS, JSON.stringify(s, null, 2) + '\n');
@@ -42,7 +42,7 @@ export function hooksInstalled() {
   }
 }
 
-function confirm(question) {
+export function confirm(question) {
   if (!process.stdin.isTTY) return Promise.resolve(false);
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
   return new Promise((resolve) => rl.question(question, (a) => { rl.close(); resolve(/^y(es)?$/i.test(a.trim())); }));
